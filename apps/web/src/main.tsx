@@ -5,18 +5,13 @@ import './styles/tokens.css'
 import './styles/app.css'
 import './styles/breakpoints.css'
 import App from './App'
+import { lessonUrl, platformMode } from './lib/api'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-)
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
 
-// 只缓存应用外壳，不缓存 /api 的判题结果（§12.3）
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// 平台页面的身份和私有结果必须在线确认；只保留独立运行的外壳缓存。
+if ('serviceWorker' in navigator && import.meta.env.PROD && !platformMode) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      /* 离线能力缺失不影响主流程 */
-    })
+    navigator.serviceWorker.register(lessonUrl('sw.js')).catch(() => undefined)
   })
 }

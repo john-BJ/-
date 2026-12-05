@@ -13,6 +13,7 @@
     "dev:server": "npm run dev -w apps/server",
     "dev:web": "npm run dev -w apps/web",
     "build": "npm run typecheck -w apps/server && npm run build -w apps/web",
+    "build:lesson": "node scripts/build-lesson.mjs",
     "typecheck": "npm run typecheck -w apps/server",
     "start": "npm run start -w apps/server",
     "samples": "tsx scripts/gen-samples.ts",

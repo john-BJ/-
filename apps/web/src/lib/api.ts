@@ -1,309 +1,216 @@
-import type {
-  ConfirmedSolution,
-  ConfirmedStep,
-  EditLog,
-  GradeResult,
-  LocateResult,
-  Meta,
-  Question,
-  RecognizeResult,
-  SubjectGraph,
-  TaskState,
-} from './types'
+import type { ConfirmedSolution, ConfirmedStep, EditLog, GradeResult, LocateResult, Meta, Question, RecognizeResult, SubjectGraph, TaskState } from './types'
 
 export class ApiError extends Error {
-  code: string
-  hint?: string
-  status: number
-
-  constructor(status: number, code: string, message: string, hint?: string) {
-    super(message)
-    this.status = status
-    this.code = code
-    this.hint = hint
-  }
+  constructor(public status: number, public code: string, message: string, public hint?: string) { super(message) }
 }
-
-export interface PublicUser {
-  user_id: string
-  email: string
-  display_name: string
-}
-
+export interface PublicUser { user_id: string; email: string; display_name: string; kind?: 'student' | 'guest' }
+export const platformMode = import.meta.env.VITE_RDFZ_PLATFORM === 'true'
 const ACCESS_KEY = 'cuoti.access'
 const REFRESH_KEY = 'cuoti.refresh'
+let accessToken = platformMode ? '' : localStorage.getItem(ACCESS_KEY) ?? ''
+let refreshToken = platformMode ? '' : localStorage.getItem(REFRESH_KEY) ?? ''
+let confirmedUser: PublicUser | null = null
+let generation = 0
+let controller = new AbortController()
+let snapshot: string | undefined
+const identityListeners = new Set<() => void>()
+const completedTasks = new Map<string, TaskState>()
 
-let accessToken = localStorage.getItem(ACCESS_KEY) ?? ''
-let refreshToken = localStorage.getItem(REFRESH_KEY) ?? ''
+export function lessonUrl(resource: string): string {
+  const current = new URL(window.location.href)
+  const match = current.pathname.match(/^\/lesson-app\/[^/]+(?:\/_teacher\/[^/]+)?(?=\/|$)/)
+  const root = match ? new URL(match[0] + '/', current.origin) : new URL('./', current)
+  return new URL(resource.replace(/^\/+/, ''), root).href
+}
+
+export function requestIdentityLogin() {
+  if (!platformMode) return
+  window.frameElement?.dispatchEvent(new CustomEvent('rdfz:lesson-identity'))
+}
+
+export function subscribeIdentity(listener: () => void) {
+  identityListeners.add(listener)
+  return () => { identityListeners.delete(listener) }
+}
+
+function identityKey(value: unknown): string {
+  if (!value || typeof value !== 'object') return 'null'
+  const student = value as Record<string, unknown>
+  return JSON.stringify([
+    student.kind ?? null, student.studentId ?? null, student.name ?? null,
+    student.schoolId ?? null, student.classId ?? null, student.className ?? null,
+    student.studentNumber ?? null, stableValue(student.group),
+  ])
+}
+function stableValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableValue)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, stableValue(item)]))
+  }
+  return value ?? null
+}
+
+// 模块加载时先监听，再由 App 异步读取会话。消息内容从不作为业务授权。
+if (platformMode) window.addEventListener('message', (event) => {
+  if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== 'rdfz:lesson-identity-changed') return
+  const key = identityKey(event.data.student)
+  if (snapshot === key) return
+  snapshot = key
+  generation++
+  controller.abort()
+  controller = new AbortController()
+  confirmedUser = null
+  completedTasks.clear()
+  for (const listener of identityListeners) listener()
+})
 
 function storeTokens(access: string, refresh?: string) {
   accessToken = access
   localStorage.setItem(ACCESS_KEY, access)
-  if (refresh) {
-    refreshToken = refresh
-    localStorage.setItem(REFRESH_KEY, refresh)
-  }
+  if (refresh) { refreshToken = refresh; localStorage.setItem(REFRESH_KEY, refresh) }
 }
-
 export function logout() {
-  accessToken = ''
-  refreshToken = ''
+  if (platformMode) { requestIdentityLogin(); return }
+  accessToken = ''; refreshToken = ''; confirmedUser = null
+  completedTasks.clear()
   localStorage.removeItem(ACCESS_KEY)
   localStorage.removeItem(REFRESH_KEY)
 }
-
-function authBody(data: { access_token: string; refresh_token: string; user: PublicUser }): PublicUser {
-  storeTokens(data.access_token, data.refresh_token)
-  return data.user
-}
-
-async function parseError(res: Response): Promise<ApiError> {
-  let code = 'HTTP_ERROR'
-  let message = `请求失败（${res.status}）`
-  let hint: string | undefined
+async function parseError(response: Response): Promise<ApiError> {
   try {
-    const data = await res.json()
-    if (data?.error) {
-      code = data.error.code ?? code
-      message = data.error.message ?? message
-      hint = data.error.hint ?? undefined
-    }
-  } catch {
-    /* 非 JSON 响应 */
-  }
-  return new ApiError(res.status, code, message, hint)
+    const data = await response.json()
+    return new ApiError(response.status, data?.error?.code ?? 'HTTP_ERROR', data?.error?.message ?? `请求失败（${response.status}）`, data?.error?.hint ?? undefined)
+  } catch { return new ApiError(response.status, 'HTTP_ERROR', `请求失败（${response.status}）`) }
 }
-
 async function tryRefresh(): Promise<boolean> {
-  if (!refreshToken) return false
+  if (platformMode || !refreshToken) return false
   try {
-    const res = await fetch('/api/auth/refresh', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    })
-    if (!res.ok) return false
-    const data = await res.json()
+    const response = await fetch(lessonUrl('api/auth/refresh'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }) })
+    if (!response.ok) return false
+    const data = await response.json()
     storeTokens(data.access_token, data.refresh_token)
     return true
-  } catch {
-    return false
+  } catch { return false }
+}
+async function passwordAuth(path: string, body: unknown): Promise<PublicUser> {
+  if (platformMode) {
+    requestIdentityLogin()
+    throw new ApiError(401, 'HOST_IDENTITY_REQUIRED', '请在宿主身份框中选择学生身份')
   }
+  const response = await fetch(lessonUrl(`api/auth/${path}`), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  if (!response.ok) throw await parseError(response)
+  const data = await response.json()
+  storeTokens(data.access_token, data.refresh_token)
+  confirmedUser = data.user
+  return data.user
 }
+export const loginWithPassword = (email: string, password: string) => passwordAuth('login', { email, password })
+export const registerAccount = (email: string, password: string, display_name: string) => passwordAuth('register', { email, password, display_name })
+export const loginDemo = () => loginWithPassword('demo@cuoti.local', 'demo1234')
 
-export async function loginWithPassword(email: string, password: string): Promise<PublicUser> {
-  const res = await fetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  })
-  if (!res.ok) throw await parseError(res)
-  return authBody(await res.json())
-}
-
-export async function registerAccount(
-  email: string,
-  password: string,
-  display_name: string,
-): Promise<PublicUser> {
-  const res = await fetch('/api/auth/register', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password, display_name }),
-  })
-  if (!res.ok) throw await parseError(res)
-  return authBody(await res.json())
-}
-
-export async function loginDemo(): Promise<PublicUser> {
-  return loginWithPassword('demo@cuoti.local', 'demo1234')
-}
-
-/**
- * 恢复会话：有 token 就验一次，过期则尝试 refresh；失败返回 null（交给登录页处理）。
- * 注意：不再「静默自动登录演示账号」——多用户下每个账号的数据必须分开。
- */
 export async function restoreSession(): Promise<PublicUser | null> {
-  if (!accessToken) return null
-  const me = await fetch('/api/auth/me', { headers: { authorization: `Bearer ${accessToken}` } })
-  if (me.ok) {
-    const data = await me.json()
-    return data.user as PublicUser
+  const started = generation
+  if (!platformMode && !accessToken) return null
+  const headers = new Headers()
+  if (!platformMode && accessToken) headers.set('authorization', `Bearer ${accessToken}`)
+  let response = await fetch(lessonUrl('api/auth/me'), { headers, cache: 'no-store', signal: controller.signal })
+  if (!platformMode && response.status === 401 && await tryRefresh()) {
+    headers.set('authorization', `Bearer ${accessToken}`)
+    response = await fetch(lessonUrl('api/auth/me'), { headers, cache: 'no-store' })
   }
-  if (await tryRefresh()) {
-    const retry = await fetch('/api/auth/me', { headers: { authorization: `Bearer ${accessToken}` } })
-    if (retry.ok) return ((await retry.json()).user ?? null) as PublicUser | null
+  if (started !== generation) throw new DOMException('身份已变化', 'AbortError')
+  if (response.status === 401) { confirmedUser = null; return null }
+  if (!response.ok) throw await parseError(response)
+  const data = await response.json()
+  if (started !== generation) throw new DOMException('身份已变化', 'AbortError')
+  confirmedUser = data.user ?? null
+  return confirmedUser
+}
+
+function requireActiveIdentity() {
+  if (platformMode && !confirmedUser) {
+    requestIdentityLogin()
+    throw new ApiError(401, 'UNAUTHORIZED', '请先确认学生身份，再重新执行本次操作')
   }
-  logout()
-  return null
 }
 
 export async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+  const method = init.method ?? 'GET'
+  if (!['GET', 'HEAD'].includes(method)) requireActiveIdentity()
+  const started = generation
   const headers = new Headers(init.headers)
-  if (accessToken) headers.set('authorization', `Bearer ${accessToken}`)
+  if (!platformMode && accessToken) headers.set('authorization', `Bearer ${accessToken}`)
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
-
-  const res = await fetch(`/api${path}`, { ...init, headers })
-
-  if (res.status === 401 && !retried) {
-    if (await tryRefresh()) return request<T>(path, init, true)
-    logout()
-    throw new ApiError(401, 'UNAUTHENTICATED', '登录状态已失效，请重新登录')
-  }
-  if (!res.ok) throw await parseError(res)
-  if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  const response = await fetch(lessonUrl(`api${path}`), { ...init, headers, cache: 'no-store', signal: controller.signal })
+  if (started !== generation) throw new DOMException('身份已变化', 'AbortError')
+  if (response.status === 401 && !platformMode && !retried && await tryRefresh()) return request<T>(path, init, true)
+  if (!response.ok) throw await parseError(response)
+  if (response.status === 204) return undefined as T
+  const data = await response.json()
+  if (started !== generation) throw new DOMException('身份已变化', 'AbortError')
+  return data as T
 }
 
-/* ------------------------------- 具体接口 ------------------------------- */
+async function submitTask(path: string, body: unknown): Promise<{ task_id: string }> {
+  const result = await request<{ task_id: string; task?: TaskState }>(path, { method: 'POST', body: JSON.stringify(body) })
+  // 新接口响应前已经完成工作。保存终态供原流程读取，避免伪装为后台排队。
+  if (result.task) completedTasks.set(result.task_id, result.task)
+  return result
+}
 
 export const api = {
-  meta: () => request<Meta>('/meta'),
-
-  async upload(
-    file: Blob,
-    filename: string,
-    opts: { sampleId?: string | null; phash: string; isExam: boolean },
-    onProgress?: (pct: number) => void,
-  ): Promise<any> {
-    const send = (): Promise<any> =>
-      new Promise((resolve, reject) => {
-        const form = new FormData()
-        // 注意顺序：字段先于文件，服务端在解析文件时才能拿到这些字段
-        if (opts.sampleId) form.append('sample_id', opts.sampleId)
-        form.append('phash', opts.phash)
-        form.append('is_exam_question', String(opts.isExam))
-        form.append('file', file, filename)
-
-        const xhr = new XMLHttpRequest()
-        const url = opts.sampleId ? `/api/uploads?sample_id=${encodeURIComponent(opts.sampleId)}` : '/api/uploads'
-        xhr.open('POST', url)
-        if (accessToken) xhr.setRequestHeader('authorization', `Bearer ${accessToken}`)
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100))
-        }
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try {
-              resolve(JSON.parse(xhr.responseText))
-            } catch {
-              reject(new ApiError(500, 'BAD_JSON', '上传响应解析失败'))
-            }
-          } else {
-            let code = 'UPLOAD_FAILED'
-            let message = `上传失败（${xhr.status}）`
-            try {
-              const data = JSON.parse(xhr.responseText)
-              code = data?.error?.code ?? code
-              message = data?.error?.message ?? message
-            } catch {
-              /* ignore */
-            }
-            reject(new ApiError(xhr.status, code, message))
-          }
-        }
-        xhr.onerror = () => reject(new ApiError(0, 'NETWORK', '网络异常，上传中断'))
-        xhr.send(form)
-      })
-
-    try {
-      return await send()
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        if (await tryRefresh()) return send()
-        logout()
-        throw new ApiError(401, 'UNAUTHENTICATED', '登录状态已失效，请重新登录')
-      }
-      throw e
-    }
+  meta: async () => {
+    const meta = await request<Meta>('/meta')
+    return { ...meta, samples: meta.samples.map((sample) => ({ ...sample, image_url: lessonUrl(sample.image_url) })) }
   },
-
-  recognize: (image_id: string, is_exam_question: boolean) =>
-    request<{ task_id: string }>('/recognize', {
-      method: 'POST',
-      body: JSON.stringify({ image_id, is_exam_question }),
-    }),
-
+  async upload(file: Blob, filename: string, opts: { sampleId?: string | null; phash: string; isExam: boolean }, onProgress?: (pct: number) => void): Promise<any> {
+    requireActiveIdentity()
+    const form = new FormData()
+    if (opts.sampleId) form.append('sample_id', opts.sampleId)
+    form.append('phash', opts.phash)
+    form.append('is_exam_question', String(opts.isExam))
+    form.append('file', file, filename)
+    onProgress?.(0)
+    const result = await request<any>(`/uploads${opts.sampleId ? `?sample_id=${encodeURIComponent(opts.sampleId)}` : ''}`, { method: 'POST', body: form })
+    onProgress?.(100)
+    return result
+  },
+  recognize: (image_id: string, is_exam_question: boolean) => submitTask('/recognize', { image_id, is_exam_question }),
   task: (task_id: string) => request<TaskState>(`/tasks/${task_id}`),
-
   recognition: (task_id: string) => request<RecognizeResult>(`/recognitions/${task_id}`),
-
-  confirm: (payload: {
-    task_id: string
-    steps: ConfirmedStep[]
-    student_note: string
-    edits: EditLog[]
-    resolved_conflicts: number[]
-  }) =>
-    request<ConfirmedSolution>('/solutions/confirm', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  locate: (confirm_id: string) =>
-    request<LocateResult>('/locate', { method: 'POST', body: JSON.stringify({ confirm_id }) }),
-
-  grade: (confirm_id: string) =>
-    request<{ task_id: string }>('/grade', { method: 'POST', body: JSON.stringify({ confirm_id }) }),
-
+  confirm: (payload: { task_id: string; steps: ConfirmedStep[]; student_note: string; edits: EditLog[]; resolved_conflicts: number[] }) => request<ConfirmedSolution>('/solutions/confirm', { method: 'POST', body: JSON.stringify(payload) }),
+  locate: (confirm_id: string) => request<LocateResult>('/locate', { method: 'POST', body: JSON.stringify({ confirm_id }) }),
+  grade: (confirm_id: string) => submitTask('/grade', { confirm_id }),
   grading: (task_id: string) => request<GradeResult>(`/gradings/${task_id}`),
-
-  derivation: (task_id: string) =>
-    request<{ derivation: { text: string; latex: string | null }[]; note: string }>(
-      `/gradings/${task_id}/derivation`,
-    ),
-
-  saveNote: (task_id: string, note: string) =>
-    request<{ ok: boolean }>(`/gradings/${task_id}/note`, {
-      method: 'PATCH',
-      body: JSON.stringify({ note }),
-    }),
-
+  derivation: (task_id: string) => request<{ derivation: { text: string; latex: string | null }[]; note: string }>(`/gradings/${task_id}/derivation`),
+  saveNote: (task_id: string, note: string) => request<{ ok: boolean }>(`/gradings/${task_id}/note`, { method: 'PATCH', body: JSON.stringify({ note }) }),
   graph: (subject: 'math' | 'physics') => request<SubjectGraph>(`/bank/graph?subject=${subject}`),
-
   questions: () => request<{ total: number; items: Question[] }>('/bank/questions'),
-
   records: (params: { labels?: string[]; overall?: string } = {}) => {
-    const qs = new URLSearchParams()
-    if (params.labels?.length) qs.set('labels', params.labels.join(','))
-    if (params.overall) qs.set('overall', params.overall)
-    return request<RecordsResponse>(`/records${qs.toString() ? `?${qs.toString()}` : ''}`)
+    const query = new URLSearchParams()
+    if (params.labels?.length) query.set('labels', params.labels.join(','))
+    if (params.overall) query.set('overall', params.overall)
+    return request<RecordsResponse>(`/records${query.size ? `?${query}` : ''}`)
   },
-
   record: (task_id: string) => request<GradeResult & { created_at: string }>(`/records/${task_id}`),
-
   modelsHealth: () => request<ModelsHealth>('/models/health'),
-
-  /* ------------------------------ V4 新增接口 ------------------------------ */
-
   ledger: (params: { labels?: string[]; state?: string; days?: number } = {}) => {
-    const qs = new URLSearchParams()
-    if (params.labels?.length) qs.set('labels', params.labels.join(','))
-    if (params.state) qs.set('state', params.state)
-    if (params.days) qs.set('days', String(params.days))
-    return request<any>(`/ledger${qs.toString() ? `?${qs.toString()}` : ''}`)
+    const query = new URLSearchParams()
+    if (params.labels?.length) query.set('labels', params.labels.join(','))
+    if (params.state) query.set('state', params.state)
+    if (params.days) query.set('days', String(params.days))
+    return request<any>(`/ledger${query.size ? `?${query}` : ''}`)
   },
   ledgerDetail: (grade_task_id: string) => request<any>(`/ledger/${grade_task_id}`),
-
   reviewToday: () => request<any>('/review/today'),
   reviewDetail: (grade_task_id: string) => request<any>(`/review/${grade_task_id}`),
-  reviewSubmit: (grade_task_id: string, confirm_id: string) =>
-    request<any>(`/review/${grade_task_id}/submit`, {
-      method: 'POST',
-      body: JSON.stringify({ confirm_id }),
-    }),
-
-  feynmanStart: (grade_task_id: string) =>
-    request<any>('/feynman/start', { method: 'POST', body: JSON.stringify({ grade_task_id }) }),
+  reviewSubmit: (grade_task_id: string, confirm_id: string) => request<any>(`/review/${grade_task_id}/submit`, { method: 'POST', body: JSON.stringify({ confirm_id }) }),
+  feynmanStart: (grade_task_id: string) => request<any>('/feynman/start', { method: 'POST', body: JSON.stringify({ grade_task_id }) }),
   feynmanGet: (session_id: string) => request<any>(`/feynman/${session_id}`),
   feynmanByGrade: (grade_task_id: string) => request<any>(`/feynman/by-grade/${grade_task_id}`),
-  feynmanAnswer: (session_id: string, answer: string, input_mode: 'text' | 'voice' = 'text') =>
-    request<any>(`/feynman/${session_id}/answer`, {
-      method: 'POST',
-      body: JSON.stringify({ answer, input_mode }),
-    }),
-
+  feynmanAnswer: (session_id: string, answer: string, input_mode: 'text' | 'voice' = 'text') => request<any>(`/feynman/${session_id}/answer`, { method: 'POST', body: JSON.stringify({ answer, input_mode }) }),
   asr: async (file: Blob, filename = 'answer.webm') => {
+    if (platformMode) throw new ApiError(410, 'ASR_UNAVAILABLE', '宿主未提供语音转写，请使用文字作答')
     const form = new FormData()
     form.append('file', file, filename)
     return request<{ text: string; meta: any }>('/asr', { method: 'POST', body: form })
@@ -311,59 +218,36 @@ export const api = {
 }
 
 export interface RecordItem {
-  task_id: string
-  created_at: string
-  overall: 'correct' | 'partial' | 'wrong' | 'unjudged'
-  primary_label: string | null
-  first_error_step: number | null
-  question_id: string | null
-  method: string
-  stem_snippet: string
-  source_type: string
+  task_id: string; created_at: string; overall: 'correct' | 'partial' | 'wrong' | 'unjudged'
+  primary_label: string | null; first_error_step: number | null; question_id: string | null
+  method: string; stem_snippet: string; source_type: string
 }
-
 export interface RecordsResponse {
-  items: RecordItem[]
-  total: number
-  label_stats: { label: string; count: number }[]
+  items: RecordItem[]; total: number; label_stats: { label: string; count: number }[]
   overall_stats: { overall: string; count: number }[]
   filters: { labels: string[]; overall: string | null; limit: number }
 }
-
 export interface ModelsHealth {
-  mode: 'mock' | 'live'
-  live_ready: boolean
-  checked_at: string
-  providers: {
-    role: string
-    label: string
-    model: string
-    configured: boolean
-    status: 'ok' | 'unconfigured' | 'failed' | 'mock'
-    latency_ms?: number
-    error?: string
-  }[]
+  mode: 'mock' | 'live'; live_ready: boolean; checked_at: string
+  providers: { role: string; label: string; model: string; configured: boolean; status: 'ok' | 'unconfigured' | 'failed' | 'mock' | 'unverified'; latency_ms?: number; error?: string }[]
 }
 
-/** 轮询任务直到结束，返回最终 task（失败时也返回，由调用方读 error） */
-export async function pollTask(
-  task_id: string,
-  onTick: (t: TaskState) => void,
-  intervalMs = 550,
-): Promise<TaskState> {
+export async function pollTask(task_id: string, onTick: (task: TaskState) => void, intervalMs = 550): Promise<TaskState> {
+  const cached = completedTasks.get(task_id)
+  if (cached) { completedTasks.delete(task_id); onTick(cached); return cached }
   const started = Date.now()
+  const identity = generation
   for (;;) {
-    const t = await api.task(task_id)
-    onTick(t)
-    if (t.status === 'succeeded' || t.status === 'failed') return t
-    if (Date.now() - started > 180_000) {
-      throw new ApiError(504, 'POLL_TIMEOUT', '处理超时，请稍后重试', '任务仍在服务端执行，可刷新页面查看')
-    }
-    await new Promise((r) => setTimeout(r, intervalMs))
+    if (identity !== generation) throw new DOMException('身份已变化', 'AbortError')
+    const task = await api.task(task_id)
+    onTick(task)
+    if (task.status === 'succeeded' || task.status === 'failed') return task
+    if (Date.now() - started > 180000) throw new ApiError(504, 'POLL_TIMEOUT', '处理超时，请稍后重试')
+    await new Promise((resolve) => setTimeout(resolve, intervalMs))
   }
 }
-
-export function imageUrl(image_uri: string): string {
-  const sep = image_uri.includes('?') ? '&' : '?'
-  return `${image_uri}${sep}token=${encodeURIComponent(accessToken)}`
+export function imageUrl(uri: string): string {
+  const url = new URL(lessonUrl(uri))
+  if (!platformMode && accessToken) url.searchParams.set('token', accessToken)
+  return url.href
 }
