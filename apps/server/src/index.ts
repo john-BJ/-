@@ -1,13 +1,10 @@
-import fs from 'node:fs'
-import path from 'node:path'
-import Fastify from 'fastify'
-import cors from '@fastify/cors'
+import Fastify, { type HTTPMethods } from 'fastify'
 import multipart from '@fastify/multipart'
-import fastifyStatic from '@fastify/static'
-import { APP_ROOT, PUBLIC_SAMPLE_DIR, SERVER_ROOT, effectiveMode, env, ensureDirs } from './env'
-import { logger } from './lib/logger'
+import { runtime, lessonRequests } from './host'
+import { withRepository, closeRepositories } from './store/db'
+import { requireUser } from './auth'
 import { ApiError } from './lib/errors'
-import { repo } from './store/db'
+import { logger } from './lib/logger'
 import authRoutes from './routes/auth'
 import metaRoutes from './routes/meta'
 import flowRoutes from './routes/flow'
@@ -18,127 +15,101 @@ import feynmanRoutes from './routes/feynman'
 import ledgerRoutes from './routes/ledger'
 import asrRoutes from './routes/asr'
 
-ensureDirs()
-repo.seedDemoUser()
-
-const BP = env.basePath === '/' ? '' : env.basePath
-const app = Fastify({
-  logger,
-  bodyLimit: 16 * 1024 * 1024,
-  disableRequestLogging: true,
-})
-
-const corsOrigins = String(process.env.CORS_ORIGINS ?? '')
-  .split(',')
-  .map((v) => v.trim())
-  .filter(Boolean)
-await app.register(cors, { origin: corsOrigins.length ? corsOrigins : false, credentials: false })
-
-app.addHook('onSend', async (req, reply, payload) => {
-  reply.header('X-Content-Type-Options', 'nosniff')
-  reply.header('X-Frame-Options', 'DENY')
-  reply.header('Referrer-Policy', 'no-referrer')
-  reply.header(
-    'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
-  )
-  if (String(req.headers['x-forwarded-proto'] ?? '') === 'https') {
-    reply.header('Strict-Transport-Security', 'max-age=31536000')
-  }
-  return payload
-})
+const app = Fastify({ logger, bodyLimit: 16 * 1024 * 1024, disableRequestLogging: true })
 await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1 } })
-
-// 演示样本图片（公开资源，不含用户数据）
-await app.register(fastifyStatic, {
-  root: PUBLIC_SAMPLE_DIR,
-  prefix: BP + '/samples/',
-  decorateReply: false,
-  cacheControl: true,
-  maxAge: '1h',
-})
-
-// 构建后的前端（npm run build 之后可直接用 BFF 单进程跑通）
-const standaloneWeb = path.join(SERVER_ROOT, 'public')
-const webDist = fs.existsSync(path.join(standaloneWeb, 'index.html')) ? standaloneWeb : path.join(APP_ROOT, 'apps/web/dist')
-if (fs.existsSync(webDist)) {
-  await app.register(fastifyStatic, {
-    root: webDist,
-    prefix: BP + '/',
-    decorateReply: false,
-  })
-  app.setNotFoundHandler((req, reply) => {
-    const pathname = (req.url.split('?')[0] || '/').replace(/\/+$/, '') || '/'
-    const notFound = () => reply.code(404).send({ error: { code: 'NOT_FOUND', message: '资源不存在' } })
-    if (req.url.startsWith(BP + '/api') || req.url.startsWith(BP + '/samples')) {
-      reply.code(404).send({ error: { code: 'NOT_FOUND', message: '接口不存在' } })
-      return
-    }
-    // 带扩展名的静态资源缺失 → 404，不能回 index.html（BUG-23）
-    if (/\.[a-z0-9]{2,5}$/i.test(pathname)) {
-      notFound()
-      return
-    }
-    // hash 路由下应用只有基址根入口，其它路径一律 404
-    const rel = BP && pathname.startsWith(BP) ? pathname.slice(BP.length) || '/' : pathname
-    if (rel !== '/') {
-      notFound()
-      return
-    }
-    reply.type('text/html').send(fs.createReadStream(path.join(webDist, 'index.html')))
-  })
-}
-
 app.setErrorHandler((error, _req, reply) => {
   if (error instanceof ApiError) {
     if (error.retryAfter) reply.header('Retry-After', String(error.retryAfter))
-    reply.code(error.status).send({
-      error: { code: error.code, message: error.message, hint: error.hint ?? null },
-    })
+    reply.code(error.status).send({ error: { code: error.code, message: error.message, hint: error.hint ?? null } })
     return
   }
-  if ((error as any).statusCode === 413) {
-    reply.code(413).send({ error: { code: 'FILE_TOO_LARGE', message: '图片超过 12MB 限制' } })
+  if (error.statusCode === 413) {
+    reply.code(413).send({ error: { code: 'FILE_TOO_LARGE', message: '图片超过大小限制' } })
     return
   }
   logger.error({ err: error }, 'unhandled error')
   reply.code(500).send({ error: { code: 'INTERNAL', message: '服务内部错误，请重试' } })
 })
+await app.register(authRoutes)
+await app.register(metaRoutes)
+await app.register(flowRoutes)
+await app.register(recordRoutes)
+await app.register(modelRoutes)
+await app.register(reviewRoutes)
+await app.register(feynmanRoutes)
+await app.register(ledgerRoutes)
+await app.register(asrRoutes)
+await app.ready()
 
-await app.register(authRoutes, { prefix: BP })
-await app.register(metaRoutes, { prefix: BP })
-await app.register(flowRoutes, { prefix: BP })
-await app.register(recordRoutes, { prefix: BP })
-await app.register(modelRoutes, { prefix: BP })
-await app.register(reviewRoutes, { prefix: BP })
-await app.register(feynmanRoutes, { prefix: BP })
-await app.register(ledgerRoutes, { prefix: BP })
-await app.register(asrRoutes, { prefix: BP })
-
-app.get(BP + '/api/health', async () => ({
-  ok: true,
-  mode: effectiveMode,
-  storage: 'json',
-  users: repo.countUsers(),
-  time: new Date().toISOString(),
-}))
-
-app
-  .listen({ port: env.port, host: env.host })
-  .then(() => {
-    logger.info(
-      { port: env.port, mode: effectiveMode, data: env.dataDir },
-      '错题本 MVP BFF 已启动',
-    )
-  })
-  .catch((e) => {
-    logger.error({ err: e }, '启动失败')
-    process.exit(1)
-  })
-
-for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(sig, () => {
-    repo.close()
-    app.close().finally(() => process.exit(0))
-  })
+function json(value: unknown, status = 200) {
+  return Response.json(value, { status, headers: { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } })
 }
+async function readBody(request: Request): Promise<Buffer | undefined> {
+  if (!request.body) return undefined
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      request.signal.throwIfAborted()
+      const item = await reader.read()
+      if (item.done) break
+      size += item.value.byteLength
+      if (size > 16 * 1024 * 1024) {
+        await reader.cancel()
+        throw new ApiError(413, 'FILE_TOO_LARGE', '请求超过大小限制')
+      }
+      chunks.push(item.value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks)
+}
+const publicGets = new Set(['/api/meta', '/api/bank/graph', '/api/bank/questions', '/api/labels', '/api/auth/me'])
+runtime.startLessonApplication(async (input) => lessonRequests.run(input, async () => {
+  const pathname = '/' + input.pathSegments.join('/')
+  if (pathname === '/api/health' && input.request.method === 'GET') {
+    return json({ ok: true, storage: 'json', mode: 'live' })
+  }
+  try {
+    const dispatch = async () => {
+      input.request.signal.throwIfAborted()
+      const headers: Record<string, string> = {}
+      input.request.headers.forEach((value, name) => {
+        if (!['host', 'content-length', 'authorization'].includes(name)) headers[name] = value
+      })
+      const result = await app.inject({
+        method: input.request.method as HTTPMethods,
+        url: pathname + new URL(input.request.url).search,
+        headers,
+        payload: await readBody(input.request),
+      })
+      input.request.signal.throwIfAborted()
+      const responseHeaders = new Headers()
+      for (const [name, value] of Object.entries(result.headers)) {
+        if (value !== undefined && !['content-length', 'transfer-encoding', 'connection'].includes(name)) {
+          responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : String(value))
+        }
+      }
+      responseHeaders.set('cache-control', 'private, no-store')
+      responseHeaders.set('x-content-type-options', 'nosniff')
+      return new Response(result.statusCode === 204 ? null : new Uint8Array(result.rawPayload), {
+        status: result.statusCode,
+        headers: responseHeaders,
+      })
+    }
+    if (input.request.method === 'GET' && publicGets.has(pathname)) return await dispatch()
+    requireUser()
+    const root = input.context.dataScope!.dataRoot
+    // 文件、数据库及模型工作均在同一个有效请求和作用域内；健康检查不经过这里。
+    return await runtime.withStoreWriteLock(root, () => withRepository(root, dispatch))
+  } catch (error) {
+    if (error instanceof ApiError) return json({ error: { code: error.code, message: error.message, hint: error.hint ?? null } }, error.status)
+    if (input.request.signal.aborted) return json({ error: { code: 'CANCELLED', message: '请求已取消' } }, 499)
+    logger.error({ err: error }, 'lesson request failed')
+    return json({ error: { code: 'INTERNAL', message: '服务暂时不可用，请重试' } }, 500)
+  }
+}))
+process.once('SIGTERM', closeRepositories)
+process.once('SIGINT', closeRepositories)
