@@ -139,7 +139,7 @@ F3 的多页连续拍摄需要 ⑭ 批量导入承载；在 ⑭ 落地前，取�
 服务端不直接读令牌，而是经 `IdentityProvider` 解析当前请求的用户（`apps/server/src/identity.ts`）：
 
 - **独立站（本仓库）**：`JwtIdentityProvider` — Bearer access token，校验 `typ`/`sub`/`token_version`，退出登录即刻失效；
-- **rdfz 集成（`feynman-study-rdfz` 仓库）**：`HostIdentityProvider` — 宿主课件运行时注入 student 上下文，无自建令牌。
+- **rdfz 集成（`john-BJ/feyman-study-wrongnotebook` 仓库）**：`HostIdentityProvider` — 宿主课件运行时注入 student 上下文，无自建令牌。
 
 业务路由、台账、批改、题库、导出都不感知差异。契约约定与验收基线见 [docs/identity-provider.md](docs/identity-provider.md)。
 

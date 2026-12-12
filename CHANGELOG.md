@@ -13,7 +13,7 @@
 
 ### 仓库
 
-- 撤销 PR #4（rdfz 宿主改造），`main` 恢复为独立站版本；rdfz 集成迁至独立仓库 `feyman-study-rdfz`。
+- 撤销 PR #4（rdfz 宿主改造），`main` 恢复为独立站版本；rdfz 集成迁至独立仓库 `john-BJ/feyman-study-wrongnotebook`。
 
 ## [0.4.2] - 2026-12-12
 
