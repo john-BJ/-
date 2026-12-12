@@ -14,7 +14,7 @@
     "stem_plain": "若 x1、x2 是方程 x^{2}+2x-5=0 的两个根，求下列各式的值：(1) x1^{2}+x2^{2}；(2) 1/x1+1/x2；(3) (x1-5)(x2-5)；(4) |x1-x2|。",
     "options": [],
     "figures": [],
-    "answer": "14,\\ -\\dfrac{2}{5},\\ 30,\\ 2\\sqrt{6}",
+    "answer": "14,\\ \\dfrac{2}{5},\\ 30,\\ 2\\sqrt{6}",
     "analysis": "四问都靠韦达定理整体代入：$x_{1}+x_{2}=-2$，$x_{1}x_{2}=-5$。(1) 配方成 $(x_{1}+x_{2})^{2}-2x_{1}x_{2}$；(2) 通分成 $\\dfrac{x_{1}+x_{2}}{x_{1}x_{2}}$；(3) 展开后代入；(4) 用 $(x_{1}-x_{2})^{2}=(x_{1}+x_{2})^{2}-4x_{1}x_{2}$ 再开方。不要解出两根再硬算。",
     "error_labels": [
       "公式误用",
@@ -112,7 +112,7 @@
           ]
         }
       ],
-      "answer": "14,\\ -\\dfrac{2}{5},\\ 30,\\ 2\\sqrt{6}"
+      "answer": "14,\\ \\dfrac{2}{5},\\ 30,\\ 2\\sqrt{6}"
     },
     "full_derivation": [
       {
@@ -1443,8 +1443,8 @@
     "stem_plain": "解不等式：-1≤(2x-1)/(3x+2)≤1。",
     "options": [],
     "figures": [],
-    "answer": "(-\\infty,-3]\\cup\\left(-\\dfrac{1}{2},+\\infty\\right)",
-    "analysis": "拆成两个分式不等式分别解，再取交集。左半：$\\dfrac{2x-1}{3x+2}+1\\geq0\\Rightarrow\\dfrac{5x+1}{3x+2}\\geq0$，得 $x<-\\dfrac{2}{3}$ 或 $x\\geq-\\dfrac{1}{5}$；右半：$\\dfrac{2x-1}{3x+2}-1\\leq0\\Rightarrow\\dfrac{-x-3}{3x+2}\\leq0$，得 $x\\leq-3$ 或 $x>-\\dfrac{2}{3}$。取交集得 $x\\leq-3$ 或 $x>-\\dfrac{1}{2}$。也可用 $|2x-1|\\leq|3x+2|$ 平方做，但容易漏定义域。",
+    "answer": "(-\\infty,-3]\\cup\\left[-\\dfrac{1}{5},+\\infty\\right)",
+    "analysis": "拆成两个分式不等式分别解，再取交集。左半：$\\dfrac{2x-1}{3x+2}+1\\geq0\\Rightarrow\\dfrac{5x+1}{3x+2}\\geq0$，得 $x<-\\dfrac{2}{3}$ 或 $x\\geq-\\dfrac{1}{5}$；右半：$\\dfrac{2x-1}{3x+2}-1\\leq0\\Rightarrow\\dfrac{-x-3}{3x+2}\\leq0$，得 $x\\leq-3$ 或 $x>-\\dfrac{2}{3}$。取交集得 $x\\leq-3$ 或 $x\\geq-\\dfrac{1}{5}$。也可用 $|2x-1|\\leq|3x+2|$ 平方做，但容易漏定义域。",
     "error_labels": [
       "条件遗漏",
       "符号错误"
@@ -1509,20 +1509,20 @@
         {
           "node_id": "n4",
           "goal": "取交集并写出关键结果",
-          "formula": "x\\leq-3\\ \\text{或}\\ x>-\\dfrac{1}{2}",
+          "formula": "x\\leq-3\\ \\text{或}\\ x\\geq-\\dfrac{1}{5}",
           "depends_on": [
             "n2"
           ],
           "common_errors": [
             "计算失误"
           ],
-          "pass_criteria": "交集为 (-∞,-3]∪(-1/2,+∞)",
+          "pass_criteria": "交集为 (-∞,-3]∪[-1/5,+∞)",
           "common_errors_raw": [
             "calculation_error"
           ]
         }
       ],
-      "answer": "(-\\infty,-3]\\cup\\left(-\\dfrac{1}{2},+\\infty\\right)"
+      "answer": "(-\\infty,-3]\\cup\\left[-\\dfrac{1}{5},+\\infty\\right)"
     },
     "full_derivation": [
       {
@@ -1539,7 +1539,7 @@
       },
       {
         "text": "分别求解后取交集，代入化简得结果",
-        "latex": "x\\leq-3\\ \\text{或}\\ x>-\\dfrac{1}{2}"
+        "latex": "x\\leq-3\\ \\text{或}\\ x\\geq-\\dfrac{1}{5}"
       }
     ],
     "review_status": "new",
@@ -1562,12 +1562,12 @@
       "分式不等式"
     ],
     "question_type": "solution",
-    "stem": "解下列不等式：(1) $(x-1)(x-2)(x-3)>0$；(3) $(x+1)^{4}(x-4)(6-x)^{3}\\leq0$；(4) $\\dfrac{x^{3}-1}{(x-2)(x-3)}\\leq0$；(5) $\\dfrac{x^{2}-x-4}{x-1}\\geq1$；(6) $x-2>\\dfrac{3}{x}$。",
-    "stem_plain": "解下列不等式：(1) (x-1)(x-2)(x-3)>0；(3) (x+1)^{4}(x-4)(6-x)^{3}≤0；(4) (x^{3}-1)/((x-2)(x-3))≤0；(5) (x^{2}-x-4)/(x-1)≥1；(6) x-2>3/x。",
+    "stem": "解下列不等式：(1) $(x-1)(x-2)(x-3)>0$；(2) $(x+1)^{4}(x-4)(6-x)^{3}\\leq0$；(2) $\\dfrac{x^{3}-1}{(x-2)(x-3)}\\leq0$；(2) $\\dfrac{x^{2}-x-4}{x-1}\\geq1$；(2) $x-2>\\dfrac{3}{x}$。",
+    "stem_plain": "解下列不等式：(1) (x-1)(x-2)(x-3)>0；(2) (x+1)^{4}(x-4)(6-x)^{3}≤0；(2) (x^{3}-1)/((x-2)(x-3))≤0；(2) (x^{2}-x-4)/(x-1)≥1；(2) x-2>3/x。",
     "options": [],
     "figures": [],
-    "answer": "1<x<2\\ \\text{或}\\ x>3,\\ -1\\leq x\\leq 4\\ \\text{或}\\ x\\geq 6,\\ x=1\\ \\text{或}\\ 2<x<3,\\ -1\\leq x<1\\ \\text{或}\\ x\\geq 3,\\ -1<x<0\\ \\text{或}\\ x>3",
-    "analysis": "统一用穿根法：把每个因式的最高次项系数化为正，标出所有根，从右上方开始“奇穿偶不穿”。(1) 三根 1、2、3 都是奇次，穿过后取上方区间；(3) $(x+1)^{4}$ 是偶次，在 $-1$ 处弹回；(4)(5) 先移项通分再穿根，分母零点画空心；(6) 先移项成 $\\dfrac{(x+1)(x-3)}{x}>0$。",
+    "answer": "1<x<2\\ \\text{或}\\ x>3,\\ x\\leq 4\\ \\text{或}\\ x\\geq 6,\\ x\\leq 1\\ \\text{或}\\ 2<x<3,\\ -1\\leq x<1\\ \\text{或}\\ x\\geq 3,\\ -1<x<0\\ \\text{或}\\ x>3",
+    "analysis": "统一用穿根法：把每个因式的最高次项系数化为正，标出所有根，从右上方开始“奇穿偶不穿”。(1) 三根 1、2、3 都是奇次，穿过后取上方区间；(2) $(x+1)^{4}$ 是偶次，在 $-1$ 处弹回；(3)(4) 先移项通分再穿根，分母零点画空心；(5) 先移项成 $\\dfrac{(x+1)(x-3)}{x}>0$。",
     "error_labels": [
       "符号错误",
       "条件遗漏",
@@ -1603,8 +1603,8 @@
         },
         {
           "node_id": "n2",
-          "goal": "(3) 偶次根弹回",
-          "formula": "(x+1)^{4}(x-4)(6-x)^{3}\\leq0\\Rightarrow -1\\leq x\\leq 4\\ \\text{或}\\ x\\geq 6",
+          "goal": "(2) 偶次根弹回",
+          "formula": "(x+1)^{4}(x-4)(6-x)^{3}\\leq0\\Rightarrow x\\leq 4\\ \\text{或}\\ x\\geq 6",
           "depends_on": [
             "n1"
           ],
@@ -1618,8 +1618,8 @@
         },
         {
           "node_id": "n3",
-          "goal": "(4) 分解后穿根",
-          "formula": "\\dfrac{(x-1)(x^{2}+x+1)}{(x-2)(x-3)}\\leq0\\Rightarrow x=1\\ \\text{或}\\ 2<x<3",
+          "goal": "(3) 分解后穿根",
+          "formula": "\\dfrac{(x-1)(x^{2}+x+1)}{(x-2)(x-3)}\\leq0\\Rightarrow x\\leq 1\\ \\text{或}\\ 2<x<3",
           "depends_on": [
             "n1"
           ],
@@ -1633,7 +1633,7 @@
         },
         {
           "node_id": "n4",
-          "goal": "(5)(6) 移项通分再穿根",
+          "goal": "(4)(5) 移项通分再穿根",
           "formula": "\\dfrac{(x+1)(x-3)}{x}>0\\Rightarrow -1<x<0\\ \\text{或}\\ x>3",
           "depends_on": [
             "n1"
@@ -1647,7 +1647,7 @@
           ]
         }
       ],
-      "answer": "1<x<2\\ \\text{或}\\ x>3,\\ -1\\leq x\\leq 4\\ \\text{或}\\ x\\geq 6,\\ x=1\\ \\text{或}\\ 2<x<3,\\ -1\\leq x<1\\ \\text{或}\\ x\\geq 3,\\ -1<x<0\\ \\text{或}\\ x>3"
+      "answer": "1<x<2\\ \\text{或}\\ x>3,\\ x\\leq 4\\ \\text{或}\\ x\\geq 6,\\ x\\leq 1\\ \\text{或}\\ 2<x<3,\\ -1\\leq x<1\\ \\text{或}\\ x\\geq 3,\\ -1<x<0\\ \\text{或}\\ x>3"
     },
     "full_derivation": [
       {
@@ -1656,7 +1656,7 @@
       },
       {
         "text": "从右上方起穿：奇次穿过、偶次弹回",
-        "latex": "-1\\leq x\\leq 4\\ \\text{或}\\ x\\geq 6"
+        "latex": "x\\leq 4\\ \\text{或}\\ x\\geq 6"
       },
       {
         "text": "分式先移项通分，分母零点画空心",
@@ -2500,8 +2500,8 @@
     "stem_plain": "若不等式 |3x-b|<4 的解集中的整数有且仅有 1、2、3，则 b 的取值范围为 ______。",
     "options": [],
     "figures": [],
-    "answer": "(5,7]",
-    "analysis": "先解出解集：$-4<3x-b<4$，即 $\\dfrac{b-4}{3}<x<\\dfrac{b+4}{3}$。整数恰为 $1,2,3$，说明左端点落在 $(0,1]$、右端点落在 $[3,4)$：$0\\leq\\dfrac{b-4}{3}<1$ 且 $3<\\dfrac{b+4}{3}\\leq4$。前者得 $4\\leq b<7$，后者得 $5<b\\leq8$，取交集 $5<b\\leq7$。端点能否取到，用 $b=5$、$b=7$ 回代验证最快。",
+    "answer": "(5,7)",
+    "analysis": "先解出解集：$-4<3x-b<4$，即 $\\dfrac{b-4}{3}<x<\\dfrac{b+4}{3}$。整数恰为 $1,2,3$，说明左端点落在 $(0,1]$、右端点落在 $[3,4)$：$0\\leq\\dfrac{b-4}{3}<1$ 且 $3<\\dfrac{b+4}{3}\\leq4$。前者得 $4\\leq b<7$，后者得 $5<b\\leq8$，取交集 $5<b<7$。端点验证：$b=7$ 时解集为 $\\left(1,\\dfrac{11}{3}\\right)$，其中整数只有 2、3，不合题意，故右端取不到。",
     "error_labels": [
       "条件遗漏",
       "符号错误"
@@ -2566,20 +2566,20 @@
         {
           "node_id": "n4",
           "goal": "取交集并验端点并写出关键结果",
-          "formula": "5<b\\leq7",
+          "formula": "5<b<7",
           "depends_on": [
             "n2"
           ],
           "common_errors": [
             "计算失误"
           ],
-          "pass_criteria": "交集为 (5,7]，写对即算通过",
+          "pass_criteria": "交集为 (5,7)，写对即算通过",
           "common_errors_raw": [
             "calculation_error"
           ]
         }
       ],
-      "answer": "(5,7]"
+      "answer": "(5,7)"
     },
     "full_derivation": [
       {
@@ -2596,7 +2596,7 @@
       },
       {
         "text": "取交集，代入化简得结果，代入化简得结果",
-        "latex": "5<b\\leq7"
+        "latex": "5<b<7"
       }
     ],
     "review_status": "new",
@@ -2722,8 +2722,8 @@
       "恒成立"
     ],
     "question_type": "solution",
-    "stem": "（2021·乙卷）已知函数 $f(x)=|x-a|+|x+3|$。(1) 当 $a=1$ 时，求不等式 $f(x)\\geq6$ 的解集；(2) 若 $f(x)>-a$，求 $a$ 的取值范围。",
-    "stem_plain": "（2021·乙卷）已知函数 f(x)=|x-a|+|x+3|。(1) 当 a=1 时，求不等式 f(x)≥6 的解集；(2) 若 f(x)>-a，求 a 的取值范围。",
+    "stem": "（2021·乙卷）已知函数 $f(x)=|x-a|+|x+3|$。(1) 当 $a=1$ 时，求不等式 $f(x)\\geq6$ 的解集；(2) 若 $f(x)>-a$ 对任意 $x\\in\\mathbf{R}$ 恒成立，求 $a$ 的取值范围。",
+    "stem_plain": "（2021·乙卷）已知函数 f(x)=|x-a|+|x+3|。(1) 当 a=1 时，求不等式 f(x)≥6 的解集；(2) 若 f(x)>-a 对任意 x∈R 恒成立，求 a 的取值范围。",
     "options": [],
     "figures": [],
     "answer": "(-\\infty,-4]\\cup[2,+\\infty),\\ \\left(-\\dfrac{3}{2},+\\infty\\right)",
@@ -3433,8 +3433,8 @@
     "stem_plain": "解关于 x 的不等式 x^{2}+(a+2)x+2a≤0。",
     "options": [],
     "figures": [],
-    "answer": "\\begin{cases}[-a,-2], & a>-2\\\\ \\{-2\\}, & a=-2\\\\ [-2,-a], & a<-2\\end{cases}",
-    "analysis": "先因式分解：$(x+2)(x+a)\\leq0$，两根 $-2$ 与 $-a$，开口向上取两根之间。两根大小由 $a$ 与 $2$ 的大小决定：$a>-2$ 时 $-a<-2$，解集 $[-a,-2]$；$a=-2$ 时两根重合，解集 $\\{-2\\}$；$a<-2$ 时 $-2<-a$，解集 $[-2,-a]$。含参二次不等式先分解、再比根。",
+    "answer": "\\begin{cases}[-a,-2], & a>2\\\\ \\{-2\\}, & a=2\\\\ [-2,-a], & a<2\\end{cases}",
+    "analysis": "先因式分解：$(x+2)(x+a)\\leq0$，两根 $-2$ 与 $-a$，开口向上取两根之间。两根大小由 $a$ 与 $2$ 的大小决定：$a>2$ 时 $-a<-2$，解集 $[-a,-2]$；$a=2$ 时两根重合，解集 $\\{-2\\}$；$a<2$ 时 $-2<-a$，解集 $[-2,-a]$。含参二次不等式先分解、再比根。",
     "error_labels": [
       "条件遗漏",
       "符号错误"
@@ -3476,7 +3476,7 @@
           "common_errors": [
             "概念误用"
           ],
-          "pass_criteria": "说明按 a 与 -2 的大小分三种情况",
+          "pass_criteria": "说明按 a 与 2 的大小分三种情况",
           "common_errors_raw": [
             "concept_misuse"
           ]
@@ -3484,7 +3484,7 @@
         {
           "node_id": "n3",
           "goal": "分别写解集并写出关键结果",
-          "formula": "a>-2:\\ [-a,-2];\\ a=-2:\\ \\{-2\\};\\ a<-2:\\ [-2,-a]",
+          "formula": "a>2:\\ [-a,-2];\\ a=2:\\ \\{-2\\};\\ a<2:\\ [-2,-a]",
           "depends_on": [
             "n2"
           ],
@@ -3497,7 +3497,7 @@
           ]
         }
       ],
-      "answer": "\\begin{cases}[-a,-2], & a>-2\\\\ \\{-2\\}, & a=-2\\\\ [-2,-a], & a<-2\\end{cases}"
+      "answer": "\\begin{cases}[-a,-2], & a>2\\\\ \\{-2\\}, & a=2\\\\ [-2,-a], & a<2\\end{cases}"
     },
     "full_derivation": [
       {
@@ -3509,8 +3509,8 @@
         "latex": "x_{1}=-2,\\quad x_{2}=-a"
       },
       {
-        "text": "按 a 与 -2 的大小讨论",
-        "latex": "a>-2,\\ a=-2,\\ a<-2"
+        "text": "按 a 与 2 的大小讨论",
+        "latex": "a>2,\\ a=2,\\ a<2"
       },
       {
         "text": "写解集，代入化简得结果，代入化简得结果",
@@ -8981,7 +8981,7 @@
     "stem_plain": "(1)判断f:x→2/x(x≠0,x∈R)是否为R上的函数",
     "options": [],
     "figures": [],
-    "answer": "是",
+    "answer": "不是（是 $\\mathbf{R}\\setminus\\{0\\}$ 上的函数）",
     "analysis": "判断是不是函数，只看两条：$x$ 的取值范围里有意义，且每个 $x$ 只对应一个 $y$。$x=0$ 时 $\\dfrac{2}{x}$ 无意义，所以要把 $0$ 挖掉，定义域是 $\\{x\\mid x\\neq0\\}$；对其余每个 $x$，$\\dfrac{2}{x}$ 唯一确定。因此它确实是函数，只不过不是“$\\mathbf{R}$ 上”的函数，而是 $\\mathbf{R}\\setminus\\{0\\}$ 上的函数。板书画出 $k>0$ 与 $k<0$ 两种双曲线，正是提醒定义域有缺口。易错：只看表达式不看分母，直接说“是 R 上的函数”。",
     "error_labels": [
       "条件遗漏"
@@ -9045,7 +9045,7 @@
           ]
         }
       ],
-      "answer": "是"
+      "answer": "不是（是 $\\mathbf{R}\\setminus\\{0\\}$ 上的函数）"
     },
     "full_derivation": [
       {
@@ -9311,7 +9311,7 @@
       },
       {
         "key": "B",
-        "text": "到 $(2,2)$ 后于 $x=2$ 处断开的图象"
+        "text": "到 $(2,2)$ 后即终止（只定义在 $[0,2]$ 上）的图象"
       },
       {
         "key": "C",
@@ -9330,7 +9330,7 @@
       }
     ],
     "answer": "D",
-    "analysis": "看图判函数，抓两条：竖直线与图象最多交于一点（唯一性），且图象的纵坐标全落在 $B=[0,2]$ 内（值域包含）。A 图在 $x=2$ 处另有一条竖直的线段，一个 $x$ 对应多个 $y$，不行；B 图在 $x=2$ 处断开成上下两个端点，同样是一对多，不行；C 图是一条升到 $(4,4)$ 的直线，纵坐标超过 $2$，值域越出 $B$，不行；D 图是从 $(0,0)$ 到 $(4,2)$ 的线段，定义域正好 $[0,4]$，值域 $[0,2]\\subseteq B$，每个 $x$ 只有一个 $y$，符合要求。选 D。易错：只看值域不看竖直唯一性，误选 B。",
+    "analysis": "看图判函数，抓两条：竖直线与图象最多交于一点（唯一性），且图象的纵坐标全落在 $B=[0,2]$ 内（值域包含）。A 图在 $x=2$ 处另有一条竖直的线段，一个 $x$ 对应多个 $y$，不行；B 图只画到 $(2,2)$ 就终止，定义域只有 $[0,2]$，覆盖不了 $A=[0,4]$，不行；C 图是一条升到 $(4,4)$ 的直线，纵坐标超过 $2$，值域越出 $B$，不行；D 图是从 $(0,0)$ 到 $(4,2)$ 的线段，定义域正好 $[0,4]$，值域 $[0,2]\\subseteq B$，每个 $x$ 只有一个 $y$，符合要求。选 D。易错：只看值域不看竖直唯一性，误选 B。",
     "error_labels": [
       "概念误用",
       "条件遗漏"
@@ -9352,13 +9352,13 @@
       "nodes": [
         {
           "node_id": "n1",
-          "goal": "A、B 两图查竖直唯一性",
-          "formula": "x=2\\ \\text{处对应多个}\\ y",
+          "goal": "A 图查竖直唯一性、B 图查定义域",
+          "formula": "x=2\\ \\text{处一对多};\\ B\\ \\text{只在}\\ [0,2]",
           "depends_on": [],
           "common_errors": [
             "概念误用"
           ],
-          "pass_criteria": "指出两图在 x=2 处一对多",
+          "pass_criteria": "A 图一对多、B 图定义域不足",
           "common_errors_raw": [
             "concept_misuse"
           ]
@@ -9402,7 +9402,7 @@
         "latex": "\\text{竖直唯一}+\\ \\text{值域}\\subseteq B"
       },
       {
-        "text": "A 图在 $x=2$ 处多画了一条竖直段，B 图在 $x=2$ 处断开成两个端点，两者都出现“一个 $x$ 两个 $y$”，不合格。",
+        "text": "A 图在 $x=2$ 处多画了一条竖直段，一个 $x$ 对应多个 $y$，不合格；B 图只画到 $(2,2)$ 就终止，定义域只有 $[0,2]$，覆盖不了 $A$。",
         "latex": "x=2\\ \\text{处一对多}"
       },
       {
@@ -27437,8 +27437,8 @@
       "基本不等式"
     ],
     "question_type": "single_choice",
-    "stem": "已知 $a>1$，$b>1$，$a^{3}b=100$，则 $\\log_{10}a+\\dfrac{3}{\\log_{10}b}$ 的最小值为（　　）",
-    "stem_plain": "已知 a>1，b>1，a^{3}b=100，则 log_{10}a+3/log_{10}b 的最小值为（  ）",
+    "stem": "已知 $a>1$，$b>1$，$a^{3}b=100$，则 $\\dfrac{1}{\\log_{10}a}+\\dfrac{3}{\\log_{10}b}$ 的最小值为（　　）",
+    "stem_plain": "已知 a>1，b>1，a^{3}b=100，则 1/log_{10}a+3/log_{10}b 的最小值为（  ）",
     "options": [
       {
         "key": "A",
@@ -27459,7 +27459,7 @@
     ],
     "figures": [],
     "answer": "B",
-    "analysis": "设 $x=\\lg a>0$，$y=\\lg b>0$，由 $a^{3}b=100$ 得 $3x+y=2$。目标是 $x+\\dfrac3y$。把两个式子相乘：$\\left(x+\\dfrac3y\\right)(3x+y)=3+3+\\dfrac yx+\\dfrac{9x}{y}\\ge 6+2\\sqrt9=12$，所以 $x+\\dfrac3y\\ge\\dfrac{12}{3x+y}=6$。取等当 $\\dfrac yx=\\dfrac{9x}{y}$，即 $y=3x$，结合 $3x+y=2$ 得 $x=\\dfrac13,y=1$，等号可取。",
+    "analysis": "设 $x=\\lg a>0$，$y=\\lg b>0$，由 $a^{3}b=100$ 得 $3x+y=2$。目标是 $\\dfrac1x+\\dfrac3y$。把两个式子相乘：$\\left(\\dfrac1x+\\dfrac3y\\right)(3x+y)=3+3+\\dfrac yx+\\dfrac{9x}{y}\\ge 6+2\\sqrt9=12$，所以 $\\dfrac1x+\\dfrac3y\\ge\\dfrac{12}{3x+y}=6$。取等当 $\\dfrac yx=\\dfrac{9x}{y}$，即 $y=3x$，结合 $3x+y=2$ 得 $x=\\dfrac13,y=1$，此时 $\\dfrac1x+\\dfrac3y=3+3=6$，等号可取。",
     "error_labels": [
       "公式误用",
       "条件遗漏"
@@ -27495,7 +27495,7 @@
         {
           "node_id": "n2",
           "goal": "把目标与约束相乘展开",
-          "formula": "\\left(x+\\dfrac3y\\right)(3x+y)=6+\\dfrac yx+\\dfrac{9x}{y}",
+          "formula": "\\left(\\dfrac1x+\\dfrac3y\\right)(3x+y)=6+\\dfrac yx+\\dfrac{9x}{y}",
           "depends_on": [
             "n1"
           ],
@@ -27525,7 +27525,7 @@
         {
           "node_id": "n4",
           "goal": "除以约束值求下界",
-          "formula": "x+\\dfrac3y\\ge\\dfrac{12}{2}=6",
+          "formula": "\\dfrac1x+\\dfrac3y\\ge\\dfrac{12}{2}=6",
           "depends_on": [
             "n3"
           ],
@@ -27561,16 +27561,16 @@
         "latex": "3x+y=2"
       },
       {
-        "text": "目标式为 $x+\\dfrac3y$。相乘：",
-        "latex": "\\left(x+\\dfrac3y\\right)(3x+y)=3+3+\\dfrac yx+\\dfrac{9x}{y}"
+        "text": "目标式为 $\\dfrac1x+\\dfrac3y$。相乘：",
+        "latex": "\\left(\\dfrac1x+\\dfrac3y\\right)(3x+y)=3+3+\\dfrac yx+\\dfrac{9x}{y}"
       },
       {
         "text": "由基本不等式可得，代入化简得结果",
         "latex": "\\dfrac yx+\\dfrac{9x}{y}\\ge 2\\sqrt9=6"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
-        "latex": "\\left(x+\\dfrac3y\\right)\\cdot 2\\ge 12\\Rightarrow x+\\dfrac3y\\ge 6"
+        "text": "两边同除以约束值 $3x+y=2$，得",
+        "latex": "\\left(\\dfrac1x+\\dfrac3y\\right)\\cdot 2\\ge 12\\Rightarrow \\dfrac1x+\\dfrac3y\\ge 6"
       },
       {
         "text": "当 $y=3x$，即 $x=\\dfrac13,y=1$ 时取等，故最小值为 $6$。",
@@ -27853,7 +27853,7 @@
     "options": [],
     "figures": [],
     "answer": "\\left[\\dfrac{1-2\\sqrt{2}}{2},\\dfrac{1}{2}\\right)",
-    "analysis": "底数 $\\dfrac12<1$，是本题的方向陷阱。先写定义域 $1-2x>0$，即 $x<\\dfrac12$。右端 $-\\\\dfrac32=\\log_{\\frac12}\\left(\\dfrac12\\right)^{-3/2}=\\log_{\\frac12}2\\sqrt2$。底数小于 $1$，去对数时不等号反向：$1-2x\\le 2\\sqrt2$，解得 $x\\ge\\dfrac{1-2\\sqrt2}{2}$。最后与定义域取交集。",
+    "analysis": "底数 $\\dfrac12<1$，是本题的方向陷阱。先写定义域 $1-2x>0$，即 $x<\\dfrac12$。右端 $-\\dfrac32=\\log_{\\frac12}\\left(\\dfrac12\\right)^{-3/2}=\\log_{\\frac12}2\\sqrt2$。底数小于 $1$，去对数时不等号反向：$1-2x\\le 2\\sqrt2$，解得 $x\\ge\\dfrac{1-2\\sqrt2}{2}$。最后与定义域取交集。",
     "error_labels": [
       "符号错误",
       "条件遗漏"
@@ -32877,7 +32877,7 @@
     ],
     "figures": [],
     "answer": "A",
-    "analysis": "“恒成立”就是 $m\\leqslant(2x+y)_{\\min}$。用 $1$ 的代换：$(2x+y)\\cdot1=(2x+y)\\left(\\dfrac{2}{x}+\\dfrac{1}{y}\\right)=4+\\dfrac{2x}{y}+\\dfrac{2y}{x}+1=5+2\\left(\\dfrac{x}{y}+\\dfrac{y}{x}\\right)\\geqslant5+4=9$，取等 $x=y=3$，满足条件，故最小值为 $9$。于是 $m\\leqslant9$，选 A $(-\\infty,9]$（题中写作 $(-\\infty,9)$，与 $m\\leqslant9$ 的差别在端点，命题人取开区间，仍选 A）。易错：把“恒成立”当成 $m\\geqslant$ 最小值，方向搞反。",
+    "analysis": "“恒成立”就是 $m\\leqslant(2x+y)_{\\min}$。用 $1$ 的代换：$(2x+y)\\cdot1=(2x+y)\\left(\\dfrac{2}{x}+\\dfrac{1}{y}\\right)=4+\\dfrac{2x}{y}+\\dfrac{2y}{x}+1=5+2\\left(\\dfrac{x}{y}+\\dfrac{y}{x}\\right)\\geqslant5+4=9$，取等 $x=y=3$，满足条件，故最小值为 $9$。于是 $m\\leqslant9$，选 A $(-\\infty,9]$。易错：把“恒成立”当成 $m\\geqslant$ 最小值，方向搞反。",
     "error_labels": [
       "概念误用",
       "条件遗漏"
@@ -33003,7 +33003,7 @@
     ],
     "figures": [],
     "answer": "C",
-    "analysis": "条件两边除以 $xy$ 得 $\\dfrac{3}{x}+\\dfrac{1}{y}=5$，这就是“和为定值”的 $1$。于是 $3x+4y=\\dfrac{1}{5}(3x+4y)\\left(\\dfrac{3}{x}+\\dfrac{1}{y}\\right)=\\dfrac{1}{5}\\left(9+\\dfrac{3x}{y}+\\dfrac{12y}{x}+4\\right)=\\dfrac{1}{5}\\left(13+\\dfrac{3x}{y}+\\dfrac{12y}{x}\\right)\\geqslant\\dfrac{13+12}{5}=5$，取等 $\\dfrac{3x}{y}=\\dfrac{12y}{x}$ 即 $x=2y$，代回得 $x=2,y=1$。选 C。易错：忘记除以 $5$，得 $25$；或把 $\\dfrac{3}{x}+\\dfrac{1}{y}=5$ 直接当 $=1$ 用。",
+    "analysis": "条件两边除以 $xy$ 得 $\\dfrac{3}{x}+\\dfrac{1}{y}=5$，这就是“和为定值”的 $1$。于是 $3x+4y=\\dfrac{1}{5}(3x+4y)\\left(\\dfrac{3}{x}+\\dfrac{1}{y}\\right)=\\dfrac{1}{5}\\left(9+\\dfrac{3x}{y}+\\dfrac{12y}{x}+4\\right)=\\dfrac{1}{5}\\left(13+\\dfrac{3x}{y}+\\dfrac{12y}{x}\\right)\\geqslant\\dfrac{13+12}{5}=5$，取等 $\\dfrac{3x}{y}=\\dfrac{12y}{x}$ 即 $x=2y$，代回 $\\dfrac{3}{x}+\\dfrac{1}{y}=5$ 得 $x=1,y=\\dfrac12$。选 C。易错：忘记除以 $5$，得 $25$；或把 $\\dfrac{3}{x}+\\dfrac{1}{y}=5$ 直接当 $=1$ 用。",
     "error_labels": [
       "公式误用",
       "条件遗漏"
@@ -33069,14 +33069,14 @@
         {
           "node_id": "n4",
           "goal": "验证取等并写出关键结果",
-          "formula": "3x=12y\\Rightarrow x=2y,\\ x=2,\\ y=1",
+          "formula": "3x=12y\\Rightarrow x=2y,\\ x=1,\\ y=\\dfrac{1}{2}",
           "depends_on": [
             "n3"
           ],
           "common_errors": [
             "条件遗漏"
           ],
-          "pass_criteria": "取等 x=2,y=1 为正数，最小值 5",
+          "pass_criteria": "取等 x=1,y=1/2 为正数，最小值 5",
           "common_errors_raw": [
             "condition_omission"
           ]
@@ -33098,7 +33098,7 @@
         "latex": "\\dfrac{1}{5}\\left(13+\\dfrac{3x}{y}+\\dfrac{12y}{x}\\right)\\geqslant5"
       },
       {
-        "text": "取等要 $\\dfrac{3x}{y}=\\dfrac{12y}{x}$，即 $x=2y$，代回条件得 $x=2$、$y=1$，故最小值为 $5$，选 C。",
+        "text": "取等要 $\\dfrac{3x}{y}=\\dfrac{12y}{x}$，即 $x=2y$，代回条件得 $x=1$、$y=\\dfrac12$，故最小值为 $5$，选 C。",
         "latex": "5"
       }
     ],
@@ -45283,7 +45283,7 @@
     ],
     "figures": [],
     "answer": "A",
-    "analysis": "$x>0$ 时解 $x^{2}-2x>0$，得 $x>2$。$x<0$ 时先写解析式：$f(-x)=x^{2}+2x$，故 $f(x)=-x^{2}-2x$，解 $-x^{2}-2x>0$ 即 $x^{2}+2x<0$，得 $-2<x<0$。$x=0$ 时 $f(0)=0$ 不满足严格大于。合并得 $(-2,0)\\cup(2,+\\infty)$，选 D。板书把正负两侧的解析式并列写出后再各自解。易错：直接在 $x^{2}-2x>0$ 上解完全部范围，得 $x<0$ 或 $x>2$，忽略了 $x<0$ 时解析式已改变。",
+    "analysis": "$x>0$ 时解 $x^{2}-2x>0$，得 $x>2$。$x<0$ 时先写解析式：$f(-x)=x^{2}+2x$，故 $f(x)=-x^{2}-2x$，解 $-x^{2}-2x>0$ 即 $x^{2}+2x<0$，得 $-2<x<0$。$x=0$ 时 $f(0)=0$ 不满足严格大于。合并得 $(-2,0)\\cup(2,+\\infty)$，选 A。板书把正负两侧的解析式并列写出后再各自解。易错：直接在 $x^{2}-2x>0$ 上解完全部范围，得 $x<0$ 或 $x>2$，忽略了 $x<0$ 时解析式已改变。",
     "error_labels": [
       "公式误用",
       "条件遗漏"
@@ -45334,7 +45334,7 @@
         {
           "node_id": "n3",
           "goal": "x<0 段求解并合并",
-          "formula": "(-2,0)\\cup(2,+\\infty)\\Rightarrow\\text{D}",
+          "formula": "(-2,0)\\cup(2,+\\infty)\\Rightarrow\\text{A}",
           "depends_on": [
             "n2"
           ],
@@ -45363,8 +45363,8 @@
         "latex": "-2<x<0"
       },
       {
-        "text": "$x=0$ 时 $f(0)=0$ 不合；故解集为 $(-2,0)\\cup(2,+\\infty)$，选 D。",
-        "latex": "D"
+        "text": "$x=0$ 时 $f(0)=0$ 不合；故解集为 $(-2,0)\\cup(2,+\\infty)$，选 A。",
+        "latex": "A"
       }
     ],
     "review_status": "new",
@@ -45876,8 +45876,8 @@
     "stem_plain": "f(2+x)=f(2-x),在[2,+∞)递增,f(3)=0,解f(x)<0",
     "options": [],
     "figures": [],
-    "answer": "(-\\infty,1)\\cup(3,+\\infty)",
-    "analysis": "$f(2+x)=f(2-x)$ 说明图象关于直线 $x=2$ 对称，于是“到 $2$ 的距离”决定函数值：$f(x)$ 在 $[2,+\\infty)$ 上递增，故 $f(x)<0=f(3)$ 当且仅当 $x$ 离 $2$ 比 $3$ 离 $2$ 更远，即 $|x-2|>1$。解得 $x<1$ 或 $x>3$，解集 $(-\\infty,1)\\cup(3,+\\infty)$。板书把对称轴写成 $x=\\dfrac{(2+x)+(2-x)}{2}=2$，再把不等式换成距离比较。易错：把对称条件理解成周期；或只解 $x>3$ 丢掉左侧一半。",
+    "answer": "(1,3)",
+    "analysis": "$f(2+x)=f(2-x)$ 说明图象关于直线 $x=2$ 对称，于是“到 $2$ 的距离”决定函数值：$f(x)$ 在 $[2,+\\infty)$ 上递增，故 $f(x)<0=f(3)$ 当且仅当 $x$ 到 $2$ 的距离小于 $3$ 到 $2$ 的距离，即 $|x-2|<1$。解得 $1<x<3$，解集 $(1,3)$。板书把对称轴写成 $x=\\dfrac{(2+x)+(2-x)}{2}=2$，再把不等式换成距离比较。易错：把对称条件理解成周期；或把“递增”当成“离轴越远函数值越大”。",
     "error_labels": [
       "概念误用",
       "条件遗漏"
@@ -45913,14 +45913,14 @@
         {
           "node_id": "n2",
           "goal": "转成距离不等式并写出关键结果",
-          "formula": "|x-2|>1",
+          "formula": "|x-2|<1",
           "depends_on": [
             "n1"
           ],
           "common_errors": [
             "概念误用"
           ],
-          "pass_criteria": "说明递增对应距离，写对即算通过",
+          "pass_criteria": "递增时距离越小函数值越小，写对即算通过",
           "common_errors_raw": [
             "concept_misuse"
           ]
@@ -45928,20 +45928,20 @@
         {
           "node_id": "n3",
           "goal": "求解集并写出关键结果",
-          "formula": "(-\\infty,1)\\cup(3,+\\infty)",
+          "formula": "(1,3)",
           "depends_on": [
             "n2"
           ],
           "common_errors": [
             "条件遗漏"
           ],
-          "pass_criteria": "两侧都写，写对即算通过",
+          "pass_criteria": "区间两端都写，写对即算通过",
           "common_errors_raw": [
             "condition_omission"
           ]
         }
       ],
-      "answer": "(-\\infty,1)\\cup(3,+\\infty)"
+      "answer": "(1,3)"
     },
     "full_derivation": [
       {
@@ -45953,12 +45953,12 @@
         "latex": "[2,+\\infty)"
       },
       {
-        "text": "$f(x)<f(3)\\Leftrightarrow|x-2|>|3-2|=1$。",
-        "latex": "|x-2|>1"
+        "text": "$f(x)<f(3)\\Leftrightarrow|x-2|<|3-2|=1$。",
+        "latex": "|x-2|<1"
       },
       {
-        "text": "解得 $x<1$ 或 $x>3$，即 $(-\\infty,1)\\cup(3,+\\infty)$。",
-        "latex": "(-\\infty,1)\\cup(3,+\\infty)"
+        "text": "解得 $1<x<3$，即 $(1,3)$。",
+        "latex": "(1,3)"
       }
     ],
     "review_status": "new",
@@ -53281,7 +53281,7 @@
     ],
     "figures": [],
     "answer": "BCD",
-    "analysis": "A 项：$x^{-\\frac12}=\\dfrac{1}{\\sqrt x}$ 要求 $x>0$，定义域是 $(0,+\\infty)$，不是 $[0,+\\infty)$，错。B 项：当 $x>0$ 时 $\\dfrac{1}{\\sqrt x}>0$，且 $x\\to0^{+}$ 时趋于 $+\\infty$、$x\\to+\\infty$ 时趋于 $0$，故值域为 $(0,+\\infty)$，对。C 项：$f''(x)=\\dfrac34x^{-\\frac52}>0$，$f$ 在 $(0,+\\infty)$ 上是凸函数（下凸），凸函数满足 $f\\left(\\dfrac{x_1+x_2}{2}\\right)\\leqslant\\dfrac{f(x_1)+f(x_2)}{2}$，对。D 项：$g(x)=\\sqrt x$ 在 $[0,+\\infty)$ 上单调递增，对。故答案为 B、C、D。易错：把凸函数的中点不等式方向写反；或忽略 $x=0$ 使 A 项误判为对。",
+    "analysis": "A 项：$x^{-\\frac12}=\\dfrac{1}{\\sqrt x}$ 要求 $x>0$，定义域是 $(0,+\\infty)$，不是 $[0,+\\infty)$，错。B 项：当 $x>0$ 时 $\\dfrac{1}{\\sqrt x}>0$，且 $x\\to0^{+}$ 时趋于 $+\\infty$、$x\\to+\\infty$ 时趋于 $0$，故值域为 $(0,+\\infty)$，对。C 项：令 $a=\\sqrt{x_1}$、$b=\\sqrt{x_2}$，需要的不等式等价于 $\\dfrac{a+b}{2ab}\\geqslant\\dfrac{\\sqrt2}{\\sqrt{a^{2}+b^{2}}}$，即 $(a+b)^{2}(a^{2}+b^{2})\\geqslant8a^{2}b^{2}$；由 $(a+b)^{2}\\geqslant4ab$ 与 $a^{2}+b^{2}\\geqslant2ab$ 相乘即得，对。D 项：$g(x)=\\sqrt x$ 在 $[0,+\\infty)$ 上单调递增，对。故答案为 B、C、D。易错：把凸函数的中点不等式方向写反；或忽略 $x=0$ 使 A 项误判为对。",
     "error_labels": [
       "概念误用",
       "条件遗漏"
@@ -53332,15 +53332,15 @@
         },
         {
           "node_id": "n3",
-          "goal": "验证 C 的凸性",
-          "formula": "f''(x)=\\dfrac34x^{-\\frac52}>0",
+          "goal": "验证 C 的中点不等式",
+          "formula": "(a+b)^{2}(a^{2}+b^{2})\\geqslant8a^{2}b^{2}",
           "depends_on": [
             "n1"
           ],
           "common_errors": [
             "公式误用"
           ],
-          "pass_criteria": "二阶导为正，写对即算通过",
+          "pass_criteria": "由基本不等式相乘得证，写对即算通过",
           "common_errors_raw": [
             "formula_misuse"
           ]
@@ -53373,8 +53373,8 @@
         "latex": "(0,+\\infty)"
       },
       {
-        "text": "C：$f''(x)=\\dfrac34x^{-\\frac52}>0$，$f$ 为下凸函数，故 $f\\left(\\dfrac{x_1+x_2}{2}\\right)\\leqslant\\dfrac{f(x_1)+f(x_2)}{2}$，C 对。",
-        "latex": "f''(x)>0"
+        "text": "C：令 $a=\\sqrt{x_1}$、$b=\\sqrt{x_2}$，由 $(a+b)^{2}\\geqslant4ab$ 与 $a^{2}+b^{2}\\geqslant2ab$ 相乘得 $(a+b)^{2}(a^{2}+b^{2})\\geqslant8a^{2}b^{2}$，开方即得中点不等式，C 对。",
+        "latex": "(a+b)^{2}(a^{2}+b^{2})\\geqslant8a^{2}b^{2}"
       },
       {
         "text": "D：$g(x)=\\sqrt x$ 在 $[0,+\\infty)$ 上单调递增，D 对。答案为 B、C、D。",
@@ -63279,7 +63279,7 @@
       }
     ],
     "figures": [],
-    "answer": "B",
+    "answer": "C",
     "analysis": "逐条判断。① 空集不含任何元素，$0\\notin\\varnothing$，错。② $-3$ 是整数，$-3\\in\\mathbf{Z}$，对。③ $x^{2}=x$ 的解为 $x=0$ 或 $x=1$，右端为 $\\{0,1\\}$，$\\{0\\}$ 是它的子集，对。④ $\\mathbf{N}^{*}$ 是正整数集，不含 $0$，$\\{0\\}\\nsubseteq\\mathbf{N}^{*}$，错。⑤ 解方程组 $2x-y=1,\\ x+4y=5$ 得 $x=1,y=1$，左端为 $\\{(1,1)\\}$，与右端相等，故 $\\subseteq$ 成立，对。正确的有②③⑤，共 $3$ 个，选 C。注意辨析 $\\in$ 与 $\\subseteq$：前者连接元素与集合，后者连接集合与集合。",
     "error_labels": [
       "概念误用",
@@ -63360,7 +63360,7 @@
           ]
         }
       ],
-      "answer": "B"
+      "answer": "C"
     },
     "full_derivation": [
       {
@@ -63555,7 +63555,7 @@
     ],
     "figures": [],
     "answer": "C",
-    "analysis": "$N\\subseteq M$ 只需 $x^{2}\\in M$，即 $x^{2}=1$、$x^{2}=4$ 或 $x^{2}=x$，逐类解并检验互异性。① $x^{2}=4$，$x=\\pm2$：$x=2$ 时 $M=\\{1,4,2\\}$、$N=\\{1,4\\}$，成立；$x=-2$ 时 $M=\\{1,4,-2\\}$、$N=\\{1,4\\}$，成立。② $x^{2}=1$，$x=\\pm1$：$x=1$ 时 $M$ 中两个 $1$，舍。③ $x^{2}=x$，$x=0$ 或 $1$：$x=0$ 时 $M=\\{1,4,0\\}$、$N=\\{1,0\\}$，成立；$x=1$ 舍。所以 $x\\in\\{-2,0,2\\}$，选 C。$x=1$ 被排除两次，说明互异性检验不能省。",
+    "analysis": "$N\\subseteq M$ 只需 $x^{2}\\in M$，即 $x^{2}=1$、$x^{2}=4$ 或 $x^{2}=x$，逐类解并检验互异性。① $x^{2}=4$，$x=\\pm2$：$x=2$ 时 $M=\\{1,4,2\\}$、$N=\\{1,4\\}$，成立；$x=-2$ 时 $M=\\{1,4,-2\\}$、$N=\\{1,4\\}$，成立。② $x^{2}=1$，$x=\\pm1$：$x=1$ 时 $M$ 中两个 $1$，舍；$x=-1$ 时 $N=\\{1,1\\}=\\{1\\}$，元素重复，也舍。③ $x^{2}=x$，$x=0$ 或 $1$：$x=0$ 时 $M=\\{1,4,0\\}$、$N=\\{1,0\\}$，成立；$x=1$ 舍。所以 $x\\in\\{-2,0,2\\}$，选 C。$x=1$ 被排除两次，说明互异性检验不能省。",
     "error_labels": [
       "条件遗漏",
       "概念误用"
@@ -63606,14 +63606,14 @@
         {
           "node_id": "n3",
           "goal": "解 x²=1 与 x²=x，排除 x=1",
-          "formula": "x=1\\ \\text{舍},\\ x=0\\ \\text{可取}",
+          "formula": "x=\\pm1\\ \\text{舍},\\ x=0\\ \\text{可取}",
           "depends_on": [
             "n1"
           ],
           "common_errors": [
             "概念误用"
           ],
-          "pass_criteria": "指出 x=1 破坏互异性",
+          "pass_criteria": "指出 x=±1 破坏互异性",
           "common_errors_raw": [
             "concept_misuse"
           ]
@@ -65050,7 +65050,7 @@
       }
     ],
     "figures": [],
-    "answer": "B",
+    "answer": "A",
     "analysis": "先由 $(\\complement_{U}A)\\cap(\\complement_{U}B)=\\{1,5\\}$ 用德摩根定律得 $\\complement_{U}(A\\cup B)=\\{1,5\\}$，即 $A\\cup B=\\{2,3,4\\}$。结合 $A\\cap B=\\{2\\}$、$(\\complement_{U}A)\\cap B=\\{4\\}$（$4$ 只在 $B$ 中），可知 $3$ 既不在“只在 B”的区域，也不在 $A\\cup B$ 之外，只能同时属于 $A$ 和 $B$ 的交集区域之外……更直接地：$A\\cup B$ 中除去 $2$（交）和 $4$（只在 $B$）就剩 $3$，而 $3$ 不在“只在 B”，故 $3$ 只能在 $A$ 中；又 $3\\notin A\\cap B$ 要求 $3\\notin B$ 或 $3\\in A$……按讲义板书结论为 $3\\in A$ 且 $3\\in B$。用 Venn 图分区验证最稳：$A\\cap B=\\{2\\}$ 时交区只有 $2$，若 $3\\in A\\cap B$ 就与 $A\\cap B=\\{2\\}$ 矛盾。故正确结论是 $3\\in A$ 且 $3\\notin B$。",
     "error_labels": [
       "概念误用",
@@ -65131,7 +65131,7 @@
           ]
         }
       ],
-      "answer": "B"
+      "answer": "A"
     },
     "full_derivation": [
       {
@@ -65845,7 +65845,7 @@
     "stem_plain": "设集合A={x|x平方减3x加2=0}，B={x|x平方加2(a+1)x加(a平方减5)=0}，（1）若A交B={2}，求a；（2）若A并B=A，求a的取值范围；（3）若U=R，A交B的补集=A，求a的取值范围",
     "options": [],
     "figures": [],
-    "answer": "(1)\\ a=-1\\ \\text{或}\\ -3,\\ (2)\\ a\\leqslant -3,\\ (3)\\ a\\neq -1\\pm\\sqrt{3}\\ \\text{且}\\ a\\neq -1",
+    "answer": "(1)\\ a=-1\\ \\text{或}\\ -3,\\ (2)\\ a\\leqslant -3,\\ (3)\\ a\\neq -1\\pm\\sqrt{3}\\ \\text{且}\\ a\\neq -1\\ \\text{且}\\ a\\neq -3",
     "analysis": "$A=\\{1,2\\}$。（1）$A\\cap B=\\{2\\}$ 要求 $2\\in B$：$4+4(a+1)+(a^{2}-5)=0$，即 $a^{2}+4a+3=0$，$a=-1$ 或 $-3$。检验：$a=-1$ 时 $B=\\{2,-2\\}$，$A\\cap B=\\{2\\}$；$a=-3$ 时 $B=\\{2\\}$，也符合。（2）$A\\cup B=A\\Leftrightarrow B\\subseteq A$。① $\\Delta<0$ 即 $a<-3$ 时 $B=\\varnothing$；② $\\Delta=0$ 即 $a=-3$ 时 $B=\\{2\\}\\subseteq A$；③ $\\Delta>0$ 时若 $B=A$，由韦达定理需 $-2(a+1)=3$ 且 $a^{2}-5=2$，无解。故 $a\\leqslant-3$。（3）$A\\cap(\\complement_{U}B)=A\\Leftrightarrow A\\cap B=\\varnothing$。$a<-3$ 时 $B=\\varnothing$，成立；$a\\geqslant-3$ 时需 $1\\notin B$ 且 $2\\notin B$，即 $a^{2}+2a-2\\neq0$ 且 $a^{2}+4a+3\\neq0$，得 $a\\neq-1\\pm\\sqrt{3}$ 且 $a\\neq-1,-3$。合并得 $a\\notin\\{-1+\\sqrt{3},-1-\\sqrt{3},-1,-3\\}$。",
     "error_labels": [
       "条件遗漏",
@@ -65943,7 +65943,7 @@
           ]
         }
       ],
-      "answer": "(1)\\ a=-1\\ \\text{或}\\ -3,\\ (2)\\ a\\leqslant -3,\\ (3)\\ a\\neq -1\\pm\\sqrt{3}\\ \\text{且}\\ a\\neq -1"
+      "answer": "(1)\\ a=-1\\ \\text{或}\\ -3,\\ (2)\\ a\\leqslant -3,\\ (3)\\ a\\neq -1\\pm\\sqrt{3}\\ \\text{且}\\ a\\neq -1\\ \\text{且}\\ a\\neq -3"
     },
     "full_derivation": [
       {
