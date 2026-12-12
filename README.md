@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.4.2-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.4.3-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.4.2**（题库数据化与导入、拍摄框选与识别提速、用户协议与数据导出、复制错题与费曼追问前移）
+**当前版本：V0.4.3**（V0.4.2 全部能力 + 身份契约 IdentityProvider；rdfz 宿主集成已拆分至独立仓库）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
@@ -133,6 +133,15 @@ F3 的多页连续拍摄需要 ⑭ 批量导入承载；在 ⑭ 落地前，取�
 | 模型 | 硅基流动（DeepSeek-OCR / DeepSeek / ASR）+ 智谱（GLM-5.3-Flash） |
 | 判题 | SymPy 符号等价判定（可选依赖），失败降级 LLM |
 | 测试 | tsx 脚本 + puppeteer-core（复用系统 Edge/Chrome） |
+
+### 身份层
+
+服务端不直接读令牌，而是经 `IdentityProvider` 解析当前请求的用户（`apps/server/src/identity.ts`）：
+
+- **独立站（本仓库）**：`JwtIdentityProvider` — Bearer access token，校验 `typ`/`sub`/`token_version`，退出登录即刻失效；
+- **rdfz 集成（`feynman-study-rdfz` 仓库）**：`HostIdentityProvider` — 宿主课件运行时注入 student 上下文，无自建令牌。
+
+业务路由、台账、批改、题库、导出都不感知差异。契约约定与验收基线见 [docs/identity-provider.md](docs/identity-provider.md)。
 
 ## 快速开始
 
@@ -324,6 +333,7 @@ pnpm run test:errors    # 异常态
 pnpm run test:v4        # 台账 + 费曼两轮
 pnpm run test:ocr       # OCR 准确率、耗时、退化率与异常态
 pnpm run test:fixes     # 缺陷回归（BUG-01…BUG-25，37 条断言）
+pnpm run test:identity   # 身份契约（IdentityProvider，13 条断言）
 pnpm run test:review    # 复习到期与幂等（自启隔离实例）
 pnpm run test:full      # 8 条样本 ①→⑥ 全流程
 pnpm run test:bench     # 5000 条数据下的写入基准

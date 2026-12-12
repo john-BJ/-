@@ -2,6 +2,8 @@ import crypto from 'node:crypto'
 import jwt from 'jsonwebtoken'
 import type { FastifyRequest } from 'fastify'
 import { env } from './env'
+import { identityProvider, setIdentityProvider } from './identity'
+import { jwtIdentityProvider } from './identity/jwt'
 import { ApiError, err } from './lib/errors'
 import { hashPassword, repo } from './store/db'
 import type { PublicUser } from './types'
@@ -152,13 +154,15 @@ export function logout(userId: string, refreshToken?: string) {
   return { ok: true, scope: 'all' }
 }
 
-/** 只接受 Authorization: Bearer；不再支持 ?token=（BUG-09） */
+/**
+ * 身份入口：具体实现由 IdentityProvider 决定。
+ * 独立站走 JWT，rdfz 集成仓改为宿主注入；业务路由不直接读 token，换认证方式无需改动。
+ */
 export function requireUser(req: FastifyRequest): PublicUser {
-  const header = req.headers.authorization
-  if (!header?.startsWith('Bearer ')) throw err.unauthorized()
-  const token = header.slice(7)
-  const p = decode(token, 'access')
-  const user = repo.findUserById(String(p.sub))
+  const user = identityProvider().resolve(req)
   if (!user) throw err.unauthorized()
-  return publicUser(user)
+  return user
 }
+
+// 独立站默认实现；rdfz 集成仓在启动时替换为 HostIdentityProvider
+setIdentityProvider(jwtIdentityProvider)

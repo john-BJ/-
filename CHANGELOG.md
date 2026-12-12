@@ -2,6 +2,19 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.3] - 2026-12-12
+
+### 重构
+
+- **抽出身份契约 `IdentityProvider`**（`apps/server/src/identity.ts`）：业务层只依赖「当前请求是谁」，不关心身份来源。独立站实现为 `JwtIdentityProvider`（`identity/jwt.ts`），rdfz 集成仓实现为 `HostIdentityProvider`。
+- `requireUser()` 改为经由 provider 解析；路由、台账、批改、题库、导出、复习计划均无需改动。解析失败统一返回 `401`，provider 不抛异常、无副作用。
+- 新增 `docs/identity-provider.md`：契约约定、两个实现、注册方式、验收基线。
+- 新增 `scripts/qa-identity.ts`（13 项断言）：注册、JWT 解析规则、令牌吊销、provider 可替换；宿主模式自动跳过 JWT 组，可在两个仓库直接复用。
+
+### 仓库
+
+- 撤销 PR #4（rdfz 宿主改造），`main` 恢复为独立站版本；rdfz 集成迁至独立仓库 `feyman-study-rdfz`。
+
 ## [0.4.2] - 2026-12-12
 
 本次发布把两条并行工作流合并入库：题库数据化与导入、v0.5 需求（协议 / 导出 / 复制错题 / 联网取证 / 费曼追问），以及拍摄框选与识别提速。
