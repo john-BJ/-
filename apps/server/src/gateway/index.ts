@@ -3,10 +3,10 @@ import { ApiError } from '../lib/errors'
 import { logger } from '../lib/logger'
 import { sleep } from '../lib/util'
 import type { SolutionNode } from '../types'
-import { liveAsr, liveFeynman, liveOcr, liveOcrFallback, liveReason, liveVision, probeChat } from './live'
+import { liveAsr, liveFeynman, liveFeynmanProbe, liveOcr, liveOcrFallback, liveReason, liveVision, probeChat } from './live'
 import { mockOcr, mockReasonSolution, mockVision, sampleOf, type OcrOutput, type VisionOutput } from './mock'
 
-export type Role = 'ocr' | 'vision' | 'reason' | 'feynman' | 'asr'
+export type Role = 'ocr' | 'vision' | 'reason' | 'feynman' | 'feynman_probe' | 'asr'
 
 export interface CallTrace {
   role: string
@@ -19,9 +19,15 @@ export interface CallInput {
   mime?: string
   sampleId?: string | null
   stemText?: string
+  /** reason：联网检索得到的材料（仅文本，不含图片/个人身份） */
+  evidence?: string
+  /** reason：自检不一致时的修订反馈 */
+  retryNote?: string
   /** feynman：系统提示词与结构化 payload（模型只填槽/评分，不写问句） */
   prompt?: string
   payload?: string
+  /** feynman_probe：首次批改时生成追问所需的上下文（只传结构化字段） */
+  probeContext?: string
   /** asr：录好的音频（非实时流） */
   audio?: Buffer
   audioMime?: string
@@ -68,25 +74,26 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
       : role === 'ocr'
         ? env.siliconflow.modelOcr
         : role === 'vision'
-          ? env.zhipu.modelGlm
+          ? env.visionProvider === 'zhipu'
+            ? env.zhipu.modelGlm
+            : env.siliconflow.modelVision
           : role === 'feynman'
             ? env.siliconflow.modelFeynman
             : role === 'asr'
               ? env.siliconflow.modelAsr
               : env.siliconflow.modelDeepseek
-
   try {
     if (effectiveMode === 'mock') {
       // mock 也走同一调度骨架，只是把等待时间模拟成真实量级，便于前端验证轮询与进度
       await sleep(role === 'vision' ? 1200 : role === 'ocr' ? 900 : 700)
       if (role === 'ocr') {
         const s = sampleOf(input.sampleId)
-        if (!s) throw new ApiError(400, 'MOCK_SAMPLE_REQUIRED', '当前为演示模式，未绑定样本', '从右侧选一张演示样本，或在 .env 配置三把模型密钥后重启服务')
+        if (!s) throw new ApiError(400, 'MOCK_SAMPLE_REQUIRED', '当前为演示模式，未绑定样本', '从右侧选一张演示样本，或在 .env 配置模型密钥、以 PROVIDER_MODE=live 重启服务')
         return mockOcr(s) as unknown as T
       }
       if (role === 'vision') {
         const s = sampleOf(input.sampleId)
-        if (!s) throw new ApiError(400, 'MOCK_SAMPLE_REQUIRED', '当前为演示模式，未绑定样本', '从右侧选一张演示样本，或在 .env 配置三把模型密钥后重启服务')
+        if (!s) throw new ApiError(400, 'MOCK_SAMPLE_REQUIRED', '当前为演示模式，未绑定样本', '从右侧选一张演示样本，或在 .env 配置模型密钥、以 PROVIDER_MODE=live 重启服务')
         return mockVision(s) as unknown as T
       }
       if (role === 'feynman') {
@@ -101,26 +108,35 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
           mock: true,
         } as unknown as T
       }
+      if (role === 'feynman_probe') {
+        // 演示模式不生成追问原文：调用方（probe 服务）会退回模板生成并标注 source=template
+        return { probes: [], mock: true } as unknown as T
+      }
       if (role === 'asr') {
         return { text: '（演示模式）这段录音没有被真实转写，请配置 SILICONFLOW_KEY_ASR 后重试', mock: true } as unknown as T
       }
       const s = sampleOf(input.sampleId)
-      if (!s) throw new ApiError(400, 'MOCK_SAMPLE_REQUIRED', '当前为演示模式，未绑定样本', '从右侧选一张演示样本，或在 .env 配置三把模型密钥后重启服务')
+      if (!s) throw new ApiError(400, 'MOCK_SAMPLE_REQUIRED', '当前为演示模式，未绑定样本', '从右侧选一张演示样本，或在 .env 配置模型密钥、以 PROVIDER_MODE=live 重启服务')
       const r = mockReasonSolution(s.sample_id)
       return {
         solution: r.solution,
         derivation: r.derivation,
         nodes: r.nodes as SolutionNode[],
+        knowledge_points: [],
+        confidence: 0.75,
+        basis: '演示模式：按标注样本返回解答',
       } as unknown as T
     }
 
     if (role === 'ocr') {
       if (!input.imageBase64 || !input.mime) throw new ApiError(400, 'MISSING_IMAGE', '缺少图片数据')
       try {
-        return (await withRetry(
-          () => liveOcr({ imageBase64: input.imageBase64!, mime: input.mime!, timeoutMs: env.ocrTimeoutSec * 1000 }),
-          'ocr',
-        )) as unknown as T
+        // OCR 只试一次：重试会把等待时间翻倍，失败后直接落到视觉兜底
+        return (await liveOcr({
+          imageBase64: input.imageBase64!,
+          mime: input.mime!,
+          timeoutMs: env.ocrTimeoutSec * 1000,
+        })) as unknown as T
       } catch (e) {
         // 空白图属「无内容」而非「通道故障」：不触发视觉兜底，避免另一个模型继续编造
         if ((e as ApiError)?.code === 'OCR_BLANK_IMAGE') throw e
@@ -135,10 +151,12 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
     }
     if (role === 'vision') {
       if (!input.imageBase64 || !input.mime) throw new ApiError(400, 'MISSING_IMAGE', '缺少图片数据')
-      return (await withRetry(
-        () => liveVision({ imageBase64: input.imageBase64!, mime: input.mime!, timeoutMs: env.llmTimeoutSec * 1000 }),
-        'vision',
-      )) as unknown as T
+      // 视觉只试一次：单次已给足 90/180s 预算，重试只会让学生多等一倍
+      return (await liveVision({
+        imageBase64: input.imageBase64!,
+        mime: input.mime!,
+        timeoutMs: env.visionTimeoutSec * 1000,
+      })) as unknown as T
     }
     if (role === 'feynman') {
       if (!input.prompt || !input.payload) throw new ApiError(400, 'MISSING_PROMPT', '缺少费曼评分参数')
@@ -160,6 +178,13 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
         'asr',
       )) as unknown as T
     }
+    if (role === 'feynman_probe') {
+      if (!input.probeContext) throw new ApiError(400, 'MISSING_PROBE_CONTEXT', '缺少追问生成参数')
+      return (await withRetry(
+        () => liveFeynmanProbe({ payload: input.probeContext!, timeoutMs: env.llmTimeoutSec * 1000 }),
+        'feynman_probe',
+      )) as unknown as T
+    }
     if (input.prompt && input.payload) {
       return (await withRetry(
         () => liveFeynman({ prompt: input.prompt!, payload: input.payload!, timeoutMs: env.llmTimeoutSec * 1000 }),
@@ -168,7 +193,13 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
     }
     if (!input.stemText) throw new ApiError(400, 'MISSING_STEM', '缺少题干文本')
     return (await withRetry(
-      () => liveReason({ stemText: input.stemText!, timeoutMs: env.llmTimeoutSec * 1000 }),
+      () =>
+        liveReason({
+          stemText: input.stemText!,
+          evidence: input.evidence,
+          retryNote: input.retryNote,
+          timeoutMs: env.llmTimeoutSec * 1000,
+        }),
       'reason',
     )) as unknown as T
   } finally {
@@ -185,9 +216,15 @@ export function gatewayMode() {
     provider: effectiveMode === 'mock' ? 'mock（未配置密钥，使用 8 条标注样本）' : 'live',
     models: {
       ocr: effectiveMode === 'mock' ? 'mock:ocr' : env.siliconflow.modelOcr,
-      vision: effectiveMode === 'mock' ? 'mock:vision' : env.zhipu.modelGlm,
+      vision:
+        effectiveMode === 'mock'
+          ? 'mock:vision'
+          : env.visionProvider === 'zhipu'
+            ? env.zhipu.modelGlm
+            : env.siliconflow.modelVision,
       reason: effectiveMode === 'mock' ? 'mock:reason' : env.siliconflow.modelDeepseek,
       feynman: effectiveMode === 'mock' ? 'mock:feynman' : env.siliconflow.modelFeynman,
+      feynman_probe: effectiveMode === 'mock' ? 'mock:feynman_probe' : env.siliconflow.modelDeepseek,
       asr: effectiveMode === 'mock' ? 'mock:asr' : env.siliconflow.modelAsr,
     },
   }
@@ -243,6 +280,13 @@ export async function healthCheck(): Promise<{
       baseUrl: env.siliconflow.baseUrl,
       key: env.siliconflow.keyDeepseek,
       model: env.siliconflow.modelFeynman,
+    },
+    {
+      role: 'feynman_probe',
+      label: '硅基流动 · 追问生成',
+      baseUrl: env.siliconflow.baseUrl,
+      key: env.siliconflow.keyDeepseek,
+      model: env.siliconflow.modelDeepseek,
     },
     {
       role: 'asr',

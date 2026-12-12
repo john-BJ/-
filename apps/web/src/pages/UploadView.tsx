@@ -3,6 +3,7 @@ import type { FlowApi } from '../store/useFlow'
 import { describeBytes, SHARPNESS_HINT } from '../lib/image'
 import { Badge, Banner, PanelHead, Spinner } from '../components/ui'
 import { CameraCapture, canLiveCapture } from '../features/capture/CameraCapture'
+import { CropStep } from '../components/CropStep'
 import { assetUrl } from '../lib/api'
 
 export function UploadView({ flow }: { flow: FlowApi }) {
@@ -14,6 +15,22 @@ export function UploadView({ flow }: { flow: FlowApi }) {
   const [liveOk] = useState(canLiveCapture)
 
   const ready = Boolean(state.uploadMeta) && !state.uploading
+
+  // 选好图先框选：拖动方框圈住题目、旋转摆正，确认后才上传识别
+  if (state.pendingCrop) {
+    return (
+      <section className="panel">
+        <PanelHead eyebrow="Step 1b" title="框选题目范围" sub="拖动方框只圈住这道题，框外不会被识别" />
+        <CropStep
+          file={state.pendingCrop.file}
+          isExam={state.pendingCrop.isExam}
+          busy={state.uploading}
+          onCancel={flow.cancelCrop}
+          onConfirm={(prepared) => void flow.applyCrop(prepared)}
+        />
+      </section>
+    )
+  }
 
   return (
     <div className="upload-grid">
@@ -193,7 +210,7 @@ export function UploadView({ flow }: { flow: FlowApi }) {
               onClick={() => void flow.pickSample(s.sample_id, assetUrl(s.image_url), state.isExam)}
             >
               <div className="thumb">
-                <img src={assetUrl(s.image_url)} alt={s.title} loading="lazy" />
+                <img src={assetUrl(s.image_url)} alt={s.title} />
               </div>
               <div className="meta">
                 <span className="name">{s.title}</span>

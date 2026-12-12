@@ -51,12 +51,20 @@ export default async function reviewRoutes(app: FastifyInstance) {
     if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')
     const sol = repo.getConfirmation(confirm_id)
     if (!sol || sol.confirmed_by !== user.user_id) throw err.confirmRequired()
-    // 串题防护：这次确认必须就是本题批改当时用的那份确认（BUG-03）
-    if (g.confirm_id !== confirm_id) {
+    // 串题防护：确认必须属于本题 —— 要么是批改当时那份确认，
+    // 要么是本题的"复做确认"（sol.redo_of === 本题）。其它一律 409（BUG-03 / A1）
+    const isRedo = sol.redo_of === grade_task_id
+    if (g.confirm_id !== confirm_id && !isRedo) {
       throw new ApiError(409, 'CONFIRM_MISMATCH', '确认结果不属于本题', '请重新拍摄本题后复做')
     }
 
-    const loc = repo.getLocate(sol.confirm_id)
+    // 标准解节点：优先用本次确认的定位结果；复做确认没有定位记录时，
+    // 回退到"本题原批改"的定位结果（同一道题，标准解一致）
+    let loc = repo.getLocate(sol.confirm_id)
+    if (!loc?.standard_solution?.nodes?.length) {
+      const origin = repo.getConfirmation(g.confirm_id)
+      if (origin) loc = repo.getLocate(origin.confirm_id)
+    }
     const nodes = loc?.standard_solution?.nodes ?? []
     if (!nodes.length) throw err.badRequest('该题没有标准解节点，无法分步判题', 'NO_NODES')
 
@@ -70,7 +78,8 @@ export default async function reviewRoutes(app: FastifyInstance) {
         next_due_at: schedule?.due_at ?? null, intervals: INTERVALS, meta: { model_trace: [], idempotent: true },
       }
     }
-    if (schedule && schedule.due_at > nowIso()) {
+    // 复做是用户主动练习，不受"未到期"限制；按计划复习仍必须到期
+    if (schedule && schedule.due_at > nowIso() && !isRedo) {
       throw new ApiError(409, 'NOT_DUE', '尚未到复习时间', '下次复习：' + schedule.due_at)
     }
 

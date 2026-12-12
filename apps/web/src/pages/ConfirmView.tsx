@@ -111,6 +111,22 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             </Banner>
           ))}
 
+          <div>
+            <div className="field-label">题干（可修正）</div>
+            <textarea
+              className="field"
+              rows={3}
+              value={state.stemDraft}
+              maxLength={2000}
+              placeholder="识别到的题干；若为空或识别有误，请对照原图补录"
+              onChange={(e) => flow.setStem(e.target.value)}
+            />
+            <div className="hint">
+              题库会先用这段题干做「完全相同」比对，命中则直接复用原题解答；改掉识别错字能显著提高命中率。
+              未命中时才联网检索并由模型解题。
+            </div>
+          </div>
+
           {state.steps.map((s, i) => (
             <StepCard
               key={s.key}

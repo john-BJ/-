@@ -15,11 +15,13 @@ export function LedgerView({
   onGrade,
   onFeynman,
   onRedo,
+  onCopy,
 }: {
   onDetail: (gradeTaskId: string) => void
   onGrade: (gradeTaskId: string) => void
   onFeynman: (gradeTaskId: string) => void
   onRedo: (gradeTaskId: string) => void
+  onCopy: (gradeTaskId: string) => void
 }) {
   const [data, setData] = useState<any>(null)
   const [items, setItems] = useState<any[]>([])
@@ -152,6 +154,7 @@ export function LedgerView({
                   <span>{r.source_type === 'bank' ? '题库' : '模型解答'}</span>
                   {r.first_error_step != null && <span>首错步 第 {r.first_error_step} 步</span>}
                   <span>复习 {r.review_count} 次</span>
+                  {r.copy_count > 0 && <span>补做 {r.copy_count} 次</span>}
                   {r.next_due_at && <span>下次 {new Date(r.next_due_at).toLocaleDateString('zh-CN')}</span>}
                   {r.mastery_reason && <span className="hint">{r.mastery_reason}</span>}
                 </div>
@@ -165,6 +168,9 @@ export function LedgerView({
                 </button>
                 <button className="btn btn-sm" onClick={() => onRedo(r.grade_task_id)}>
                   复做
+                </button>
+                <button className="btn btn-sm" onClick={() => onCopy(r.grade_task_id)}>
+                  复制
                 </button>
                 <button className="btn btn-sm btn-primary" onClick={() => onFeynman(r.grade_task_id)}>
                   {r.mastery === 'pending' ? '讲给同学听' : '继续检验'}

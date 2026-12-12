@@ -46,6 +46,9 @@ async function run(w: number, h: number, tag: string) {
 
   await page.goto(BASE, { waitUntil: 'networkidle0' })
   await page.waitForSelector('.auth-card', { timeout: 15000 })
+  // A3：登录/注册必须先勾选同意用户协议
+  await page.waitForSelector('.checkline input[type="checkbox"]', { timeout: 15000 })
+  await page.click('.checkline input[type="checkbox"]')
   await clickText(page, '用演示账号体验')
   await page.waitForSelector('.stepper', { timeout: 20000 })
 

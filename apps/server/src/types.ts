@@ -153,6 +153,12 @@ export interface ConfirmedSolution {
   edits: EditLog[]
   excluded_marks: RemovedMark[]
   confirmed_by: string
+  /** 确认后的题干（可人工修正）；为空时回退到识别通道原文，参与题库匹配 */
+  stem?: string | null
+  /** 复做确认：指向原批改 task_id，用于放行"同题复做"的判题校验（BUG-R01） */
+  redo_of?: string | null
+  /** 确认来源：ocr=常规链路，copy=复制错题（题干预填、只补步骤） */
+  source?: 'ocr' | 'copy'
 }
 
 /* ------------------------------ §9.3 题目定位 ------------------------------- */
@@ -169,6 +175,8 @@ export interface SolutionNode {
   mutation_candidates?: { op: string; from: string; to: string }[]
   /** V4：反例槽预置 */
   misconceptions?: { id: string; claim: string }[]
+  /** 题库导入：英文错因枚举原值（展示用中文七类，原值留痕，不改语义） */
+  common_errors_raw?: string[]
 }
 
 export interface StandardSolution {
@@ -200,6 +208,13 @@ export interface Question {
   review_status?: 'new' | 'learning' | 'reviewing' | 'mastered'
   created_at?: string
   updated_at?: string
+  /** 题库导入：顶层答案（题库规范 v1.2 字段，站点渲染用 standard_solution.answer） */
+  answer?: string
+  /** 题库导入：英文错因枚举原值（error_labels 已映射为中文七类） */
+  error_labels_raw?: string[]
+  schema_version?: string
+  /** 题库导入：弃用标记（不物理删除） */
+  status?: 'active' | 'archived'
 }
 
 /** 题库规范 v1.1 §4.4：一个 topic 对应讲义一个连续单元 */
@@ -227,14 +242,15 @@ export interface LocateResult {
   knowledge_points: string[]
   standard_solution: StandardSolution | null
   source: {
-    type: 'bank' | 'user_upload' | 'model_solution'
+    type: 'bank' | 'user_upload' | 'model_solution' | 'web'
     url: string | null
     license_note: string
   }
   /** 追加字段 */
   meta: {
     notice: string | null
-    matched_by: 'fingerprint' | 'none'
+    /** exact=题干指纹完全相同；fingerprint=相似度召回；none=未命中 */
+    matched_by: 'exact' | 'fingerprint' | 'none'
     score: number
     /** 完整推导正文：批改页「解锁」后才由独立接口返回给前端 */
     derivation: { text: string; latex: string | null }[]

@@ -17,6 +17,9 @@ import reviewRoutes from './routes/review'
 import feynmanRoutes from './routes/feynman'
 import ledgerRoutes from './routes/ledger'
 import asrRoutes from './routes/asr'
+import adminBankRoutes from './routes/admin-bank'
+import legalRoutes from './routes/legal'
+import exportRoutes from './routes/export'
 
 ensureDirs()
 repo.seedDemoUser()
@@ -47,7 +50,7 @@ app.addHook('onSend', async (req, reply, payload) => {
   }
   return payload
 })
-await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1 } })
+await app.register(multipart, { limits: { fileSize: env.bankMaxImportMb * 1024 * 1024, files: 1 } })
 
 // 演示样本图片（公开资源，不含用户数据）
 await app.register(fastifyStatic, {
@@ -57,6 +60,20 @@ await app.register(fastifyStatic, {
   cacheControl: true,
   maxAge: '1h',
 })
+
+// 题库题图（BANK_FIGURES_DIR，导入题库的 figures[].url 指向 /figures/<file>）
+const bankFiguresDir = env.bankFiguresDir
+if (fs.existsSync(bankFiguresDir)) {
+  await app.register(fastifyStatic, {
+    root: bankFiguresDir,
+    prefix: BP + '/figures/',
+    decorateReply: false,
+    cacheControl: true,
+    maxAge: '7d',
+  })
+} else {
+  logger.warn({ dir: bankFiguresDir }, '题库题图目录不存在，/figures 未挂载')
+}
 
 // 构建后的前端（npm run build 之后可直接用 BFF 单进程跑通）
 const standaloneWeb = path.join(SERVER_ROOT, 'public')
@@ -114,6 +131,9 @@ await app.register(reviewRoutes, { prefix: BP })
 await app.register(feynmanRoutes, { prefix: BP })
 await app.register(ledgerRoutes, { prefix: BP })
 await app.register(asrRoutes, { prefix: BP })
+await app.register(adminBankRoutes, { prefix: BP })
+await app.register(legalRoutes, { prefix: BP })
+await app.register(exportRoutes, { prefix: BP })
 
 app.get(BP + '/api/health', async () => ({
   ok: true,

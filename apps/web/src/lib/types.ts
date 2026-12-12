@@ -100,6 +100,11 @@ export interface ConfirmedSolution {
   edits: EditLog[]
   excluded_marks: RemovedMark[]
   confirmed_by: string
+  /** 人工修正后的题干（参与题库匹配） */
+  stem?: string | null
+  /** 复做确认指向的原批改 task_id */
+  redo_of?: string | null
+  source?: 'ocr' | 'copy'
 }
 
 export interface SolutionNode {
@@ -122,10 +127,10 @@ export interface LocateResult {
   stem: string | null
   knowledge_points: string[]
   standard_solution: StandardSolution | null
-  source: { type: 'bank' | 'user_upload' | 'model_solution'; url: string | null; license_note: string }
+  source: { type: 'bank' | 'user_upload' | 'model_solution' | 'web'; url: string | null; license_note: string }
   meta: {
     notice: string | null
-    matched_by: 'fingerprint' | 'none'
+    matched_by: 'exact' | 'fingerprint' | 'none'
     score: number
     derivation: { text: string; latex: string | null }[]
     dual_retrieval: { enabled: boolean; reason: string; candidates: { source: string; question_id: string; score: number }[] }

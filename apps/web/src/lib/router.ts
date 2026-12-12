@@ -7,9 +7,10 @@ export type Route =
   | { name: 'grade'; id: string }
   | { name: 'review' }
   | { name: 'feynman'; id: string }
+  | { name: 'copy'; id: string }
   | { name: 'bank' }
 
-/** hash 路由：#/flow、#/ledger、#/ledger/:id、#/grade/:id、#/review、#/feynman/:id、#/bank */
+/** hash 路由：#/flow、#/ledger、#/ledger/:id、#/grade/:id、#/review、#/feynman/:id、#/copy/:id、#/bank */
 export function parseHash(hash: string): Route {
   const raw = (hash || '').replace(/^#\/?/, '').replace(/\/+$/, '')
   const parts = raw.split('/').filter(Boolean)
@@ -23,6 +24,8 @@ export function parseHash(hash: string): Route {
       return { name: 'review' }
     case 'feynman':
       return parts[1] ? { name: 'feynman', id: parts[1] } : { name: 'ledger' }
+    case 'copy':
+      return parts[1] ? { name: 'copy', id: parts[1] } : { name: 'ledger' }
     case 'bank':
       return { name: 'bank' }
     default:

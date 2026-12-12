@@ -52,6 +52,13 @@ fs.writeFileSync(path.join(out, 'package.json'), JSON.stringify(releasePkg, null
 copyDir(path.join(root, 'apps/web/dist'), path.join(out, 'public'))
 copyDir(path.join(root, 'apps/server/public/samples'), path.join(out, 'public/samples'))
 
+// 用户协议正文随包发布：编译态 APP_ROOT=build/server，协议默认读 <APP_ROOT>/docs/legal
+if (fs.existsSync(path.join(root, 'docs/legal'))) {
+  copyDir(path.join(root, 'docs/legal'), path.join(out, 'docs/legal'))
+} else {
+  console.warn('⚠ docs/legal 不存在：独立包将缺少用户协议，登录页会提示 TERMS_NOT_DEPLOYED')
+}
+
 const distIndex = path.join(out, 'dist/index.js')
 if (!fs.existsSync(distIndex)) throw new Error('后台编译产物缺失：build/server/dist/index.js')
 

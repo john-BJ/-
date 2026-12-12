@@ -30,6 +30,22 @@ export interface PublicUser {
   display_name: string
 }
 
+export interface TermsState {
+  version: string
+  accepted: boolean
+  accepted_version: string | null
+  accepted_at: string | null
+  operator: string | null
+  url: string
+}
+
+export interface TermsDoc {
+  version: string
+  effective_at: string
+  operator: string | null
+  body_md: string
+}
+
 const API_BASE = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
 const apiPath = (p: string) => API_BASE + p
 
@@ -105,25 +121,32 @@ async function tryRefresh(): Promise<boolean> {
   }
 }
 
-export async function loginWithPassword(email: string, password: string): Promise<PublicUser> {
+export async function loginWithPassword(
+  email: string,
+  password: string,
+  consent?: { terms_version: string; accepted: boolean },
+): Promise<PublicUser & { terms?: TermsState }> {
   const res = await fetch(apiPath('/api/auth/login'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, consent }),
   })
   if (!res.ok) throw await parseError(res)
-  return authBody(await res.json())
+  const data = await res.json()
+  const user = authBody(data)
+  return { ...user, terms: data.terms as TermsState | undefined }
 }
 
 export async function registerAccount(
   email: string,
   password: string,
   display_name: string,
+  consent?: { terms_version: string; accepted: boolean },
 ): Promise<{ pending: boolean; message: string }> {
   const res = await fetch(apiPath('/api/auth/register'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password, display_name }),
+    body: JSON.stringify({ email, password, display_name, consent }),
   })
   if (!res.ok) throw await parseError(res)
   return (await res.json()) as { pending: boolean; message: string }
@@ -177,7 +200,7 @@ export const api = {
   async upload(
     file: Blob,
     filename: string,
-    opts: { sampleId?: string | null; phash: string; isExam: boolean },
+    opts: { sampleId?: string | null; phash: string; isExam: boolean; cropped?: boolean },
     onProgress?: (pct: number) => void,
   ): Promise<any> {
     const send = (): Promise<any> =>
@@ -187,6 +210,7 @@ export const api = {
         if (opts.sampleId) form.append('sample_id', opts.sampleId)
         form.append('phash', opts.phash)
         form.append('is_exam_question', String(opts.isExam))
+        if (opts.cropped) form.append('cropped', 'true')
         form.append('file', file, filename)
 
         const xhr = new XMLHttpRequest()
@@ -248,6 +272,10 @@ export const api = {
     student_note: string
     edits: EditLog[]
     resolved_conflicts: number[]
+    /** B2：确认页修正后的题干 */
+    stem?: string
+    /** A1：复做时指向的原批改 task_id */
+    redo_of?: string
   }) =>
     request<ConfirmedSolution>('/solutions/confirm', {
       method: 'POST',
@@ -275,7 +303,16 @@ export const api = {
 
   graph: (subject: 'math' | 'physics') => request<SubjectGraph>(`/bank/graph?subject=${subject}`),
 
-  questions: () => request<{ total: number; items: Question[] }>('/bank/questions'),
+  questions: (params: { topic?: string; limit?: number; offset?: number } = {}) => {
+    const qs = new URLSearchParams()
+    if (params.topic) qs.set('topic', params.topic)
+    if (params.limit) qs.set('limit', String(params.limit))
+    if (params.offset) qs.set('offset', String(params.offset))
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<{ total: number; offset: number; limit: number; items: Question[]; topics?: Record<string, number> }>(
+      `/bank/questions${suffix}`,
+    )
+  },
 
   records: (params: { labels?: string[]; overall?: string } = {}) => {
     const qs = new URLSearchParams()
@@ -327,6 +364,36 @@ export const api = {
 
   signImage: (imageId: string) =>
     request<{ url: string; expires_in: number }>(`/images/${imageId}/sign`),
+
+  /* ------------------------- 协议 / 复制错题 / 导出 ------------------------- */
+
+  terms: () => request<TermsDoc>('/legal/terms'),
+  me: () => request<{ user: PublicUser; terms: TermsState }>('/auth/me'),
+  acceptTerms: (terms_version: string, accepted: boolean) =>
+    request<{ ok: boolean; terms: TermsState }>('/auth/consent', {
+      method: 'POST',
+      body: JSON.stringify({ terms_version, accepted }),
+    }),
+
+  copyRecord: (taskId: string) =>
+    request<{
+      copy_id: string
+      grade_task_id: string
+      stem: string
+      knowledge_points: string[]
+      source: any
+      method: string
+      node_count: number
+      notice: string
+    }>(`/records/${taskId}/copy`, { method: 'POST' }),
+
+  copySubmit: (copyId: string, steps: { text: string; latex: string | null }[], student_note = '') =>
+    request<{ copy_id: string; grade_task_id: string; task_id: string; grading: any; copy_count: number }>(
+      `/copies/${copyId}/submit`,
+      { method: 'POST', body: JSON.stringify({ steps, student_note }) },
+    ),
+
+  exportData: () => request<any>('/export'),
 }
 
 export interface RecordItem {

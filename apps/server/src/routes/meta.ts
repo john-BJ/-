@@ -1,38 +1,49 @@
 import type { FastifyInstance } from 'fastify'
-import { env } from '../env'
 import { ApiError } from '../lib/errors'
 import { SAMPLES } from '../bank/samples'
-import { QUESTIONS } from '../bank/questions'
+import { allQuestions, bankInfo } from '../bank/questions'
+import { bankQuestionsFresh, bankTopicCounts } from '../bank/loader'
 import { GRAPHS } from '../bank/graph'
 import { gatewayMode } from '../gateway'
 import { ERROR_LABELS } from '../types'
 import { effectiveMode } from '../env'
 
 export default async function metaRoutes(app: FastifyInstance) {
-  app.get('/api/meta', async () => ({
-    mode: gatewayMode(),
-    is_mock: effectiveMode === 'mock',
-    error_labels: ERROR_LABELS,
-    samples: SAMPLES.map((s) => ({
-      sample_id: s.sample_id,
-      title: s.title,
-      tag: s.tag,
-      image_url: `/samples/${s.image_file}`,
-      question_id: s.question_id,
-    })),
-    bank: {
-      math_questions: QUESTIONS.length,
-      exponential: QUESTIONS.filter((q) => q.topic === 'exponential').length,
-      logarithm: QUESTIONS.filter((q) => q.topic === 'logarithm').length,
-    },
-    /** 范围外功能显式声明关闭，前端据此置灰入口 */
-    features: {
-      review_scheduling: true,
-      feynman_followup: true,
-      pdf_archive: false,
-      similar_questions: false,
-    },
-  }))
+  app.get('/api/meta', async () => {
+    const topicCounts = bankTopicCounts()
+    return {
+      mode: gatewayMode(),
+      is_mock: effectiveMode === 'mock',
+      error_labels: ERROR_LABELS,
+      samples: SAMPLES.map((s) => ({
+        sample_id: s.sample_id,
+        title: s.title,
+        tag: s.tag,
+        image_url: `/samples/${s.image_file}`,
+        question_id: s.question_id,
+      })),
+      bank: {
+        math_questions: bankInfo().count,
+        demo_questions: allQuestions().length - bankInfo().count,
+        exponential: topicCounts.exponential ?? 0,
+        logarithm: topicCounts.logarithm ?? 0,
+        /** 题库数据文件状态（导入后从这里看是否生效） */
+        source: {
+          file: bankInfo().file,
+          ok: bankInfo().ok,
+          count: bankInfo().count,
+          loaded_at: bankInfo().loaded_at,
+        },
+      },
+      /** 范围外功能显式声明关闭，前端据此置灰入口 */
+      features: {
+        review_scheduling: true,
+        feynman_followup: true,
+        pdf_archive: false,
+        similar_questions: false,
+      },
+    }
+  })
 
   app.get('/api/bank/graph', async (req) => {
     const subject = ((req.query as any)?.subject ?? 'math') as 'math' | 'physics'
@@ -41,9 +52,32 @@ export default async function metaRoutes(app: FastifyInstance) {
     return graph
   })
 
+  /**
+   * 题库列表（只含导入题库，不含站内演示题）。topic 过滤 + 可选分页（limit/offset）。
+   * 不传 limit 时保持旧行为：返回全量。
+   */
   app.get('/api/bank/questions', async (req) => {
-    const topic = (req.query as any)?.topic as string | undefined
-    const list = topic ? QUESTIONS.filter((q) => q.topic === topic) : QUESTIONS
-    return { total: list.length, items: list }
+    const q = (req.query as any) ?? {}
+    const topic = typeof q.topic === 'string' && q.topic ? q.topic : undefined
+    const all = bankQuestionsFresh()
+    const filtered = topic ? all.filter((x) => x.topic === topic) : all
+    const total = filtered.length
+    const rawLimit = Number(q.limit)
+    const rawOffset = Number(q.offset)
+    const hasPaging = Number.isFinite(rawLimit) && rawLimit > 0
+    const limit = hasPaging ? Math.min(Math.floor(rawLimit), 200) : total
+    const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0
+    const items = hasPaging ? filtered.slice(offset, offset + limit) : filtered
+    return {
+      total,
+      offset,
+      limit: hasPaging ? limit : total,
+      items,
+      /** 专题分布，前端筛选器直接用，避免二次请求 */
+      topics: bankTopicCounts(),
+      bank: { ok: bankInfo().ok, count: bankInfo().count, loaded_at: bankInfo().loaded_at },
+    }
   })
+
+  app.get('/api/bank/status', async () => bankInfo())
 }

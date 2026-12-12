@@ -14,10 +14,13 @@ import type { ImageRec, RecognitionRec } from '../store/db'
 import { call, type CallTrace, type OcrOutput, type VisionOutput } from '../gateway'
 import { logger } from '../lib/logger'
 import { modelQuota } from '../lib/rate-limit'
+import { normalizeForVision } from '../lib/normalize'
 import { applyDiffToSteps, avgConf, buildDiff } from '../merge/diff'
 import { publicTask, startTask } from '../tasks'
 import { locateQuestion } from '../locate/service'
+import { stemHashOf } from '../bank/loader'
 import { gradeConfirmed } from '../grade/service'
+import { ensureProbes } from '../modules/feynman/probe'
 import { SAMPLE_ORACLE } from '../bank/samples'
 import type {
   ConfirmedSolution,
@@ -110,24 +113,24 @@ export default async function flowRoutes(app: FastifyInstance) {
     }
 
     // 统一用 sharp 解码并重编码为 JPEG：既校验内容真是图片，也抹掉 EXIF 与潜在载荷（BUG-08）
+    // 再走一次确定性预处理：裁背景 + 居中 + 补白边（不猜角度，角度由拍摄页框选/旋转决定）
     let jpeg: Buffer
-    let width = 0
-    let height = 0
+    let outW = 0
+    let outH = 0
+    let autoTrimmed = false
+    let normalizeMs = 0
     try {
-      const img = sharp(buf, { failOn: 'error' }).rotate()
-      const meta = await img.metadata()
-      width = meta.width ?? 0
-      height = meta.height ?? 0
-      if (!width || !height) throw new Error('no dimensions')
-      jpeg = await img
-        .resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 88, mozjpeg: true })
-        .toBuffer()
+      const meta = await sharp(buf, { failOn: 'error' }).rotate().metadata()
+      if (!meta.width || !meta.height) throw new Error('no dimensions')
+      const norm = await normalizeForVision(buf, { maxLongEdge: 1600, quality: 88 })
+      jpeg = norm.buffer
+      outW = norm.width
+      outH = norm.height
+      autoTrimmed = norm.trimmed
+      normalizeMs = norm.ms
     } catch {
       throw err.badRequest('文件内容不是有效图片', 'BAD_IMAGE')
     }
-    const outW = Math.min(width, 1800)
-    const outH = Math.round((height / width) * outW)
 
     const image_id = newId('img')
     const filename = `${image_id}.jpg`
@@ -164,6 +167,9 @@ export default async function flowRoutes(app: FastifyInstance) {
       duplicate_of: null,
       sample_id: sampleId,
       sample_bound: Boolean(sampleId),
+      cropped: String(fields.cropped?.value ?? '') === 'true',
+      auto_trimmed: autoTrimmed,
+      normalize_ms: normalizeMs,
     }
   })
 
@@ -248,7 +254,9 @@ export default async function flowRoutes(app: FastifyInstance) {
 
       const visionAvg = avgConf(steps.map((s) => s.conf))
       const warnings: string[] = []
-      if (ocr.fallback === 'glm') warnings.push('印刷体通道不可用，已用视觉模型兜底（单通道降级），题干与公式请重点核对')
+      if (ocr.fallback && ocr.fallback !== 'unavailable' && ocr.fallback !== 'blank') {
+        warnings.push('印刷体通道未成功，已用视觉模型兜底（单通道降级），题干与公式请重点核对')
+      }
       if (ocr.fallback === 'unavailable') warnings.push('印刷体通道不可用，本次没有识别题干：请对照原图人工补录，或稍后重试')
       if (ocr.fallback === 'blank') warnings.push('图片近乎空白，未做印刷体识别：请重新拍摄，让题目占满画面')
       if (ocr.layout_source === 'none') warnings.push('印刷体通道未返回版面坐标，框选与双通道互校已降级为仅手写通道')
@@ -325,6 +333,12 @@ export default async function flowRoutes(app: FastifyInstance) {
       student_note?: string
       edits?: ConfirmedSolution['edits']
       resolved_conflicts?: number[]
+      /** B2：人工修正后的题干（参与题库匹配；为空回退识别原文） */
+      stem?: string
+      /** A1：复做确认指向的原批改 task_id */
+      redo_of?: string
+      /** A2：复制错题补做的确认来源 */
+      source?: 'ocr' | 'copy'
     }
 
     const rec = repo.getRecognition(String(body.task_id ?? ''))
@@ -357,6 +371,12 @@ export default async function flowRoutes(app: FastifyInstance) {
     }
 
     const prev = repo.listConfirmationsByTask(rec.task_id)
+    // 复做：只接受属于本人、且确实存在的原批改
+    let redoOf: string | null = null
+    if (body.redo_of) {
+      const target = repo.getGrading(String(body.redo_of))
+      if (target && target.owner_id === user.user_id) redoOf = target.task_id
+    }
     const solution: ConfirmedSolution = {
       confirm_id: newId('cfm'),
       task_id: rec.task_id,
@@ -367,6 +387,9 @@ export default async function flowRoutes(app: FastifyInstance) {
       edits: Array.isArray(body.edits) ? body.edits.slice(0, 200) : [],
       excluded_marks: rec.channel_vision.removed_marks,
       confirmed_by: user.user_id,
+      stem: typeof body.stem === 'string' && body.stem.trim() ? body.stem.trim().slice(0, 2000) : null,
+      redo_of: redoOf,
+      source: body.source === 'copy' ? 'copy' : 'ocr',
     }
     repo.insertConfirmation(solution)
     return solution
@@ -389,7 +412,8 @@ export default async function flowRoutes(app: FastifyInstance) {
     if (!rec || rec.owner_id !== userId) throw err.notFound('识别结果')
     const img = repo.getImage(rec.image_id)
     const trace: CallTrace[] = []
-    const result = await locateQuestion(rec, img?.sample_id ?? null, trace)
+    // B2：优先使用确认页修正过的题干，为空才回退识别原文
+    const result = await locateQuestion(rec, img?.sample_id ?? null, trace, sol.stem ?? null)
     repo.insertLocate({ confirm_id: sol.confirm_id, owner_id: userId, result, created_at: nowIso() })
     return result
   }
@@ -454,12 +478,67 @@ export default async function flowRoutes(app: FastifyInstance) {
           result,
           derivation: located.meta.derivation ?? [],
           created_at: nowIso(),
+          source: 'ocr',
+          copied_from: null,
         },
         (located.stem ?? '').slice(0, 90),
       )
       // V4：批改落库即进入艾宾浩斯队列（次日首次复习）
       repo.ensureSchedule(ctx.task_id, user.user_id, located.question_id)
-      // 判题快照 + 复习计划必须同批落盘：任务显示成功时，数据一定已在磁盘上
+
+      // C1：追问在"首次录入"这一步生成并写入台账；失败降级模板，不阻断批改
+      ctx.setStage('生成费曼追问', 88)
+      try {
+        await ensureProbes(
+          {
+            ownerId: user.user_id,
+            gradeTaskId: ctx.task_id,
+            questionId: located.question_id,
+            stem: located.stem ?? '',
+            grading: result,
+            nodes: standard.nodes,
+          },
+          trace,
+        )
+      } catch (e) {
+        logger.warn({ err: e, task: ctx.task_id }, '费曼追问生成失败，已跳过（不影响批改）')
+      }
+
+      // E1：未命中原题的题目在批改完成后写入公共题池（去标识化，全站可复用）
+      if (!located.hit && located.stem && located.standard_solution) {
+        try {
+          const stemText = located.stem
+          const hash = stemHashOf(stemText)
+          if (!repo.findUserQuestionByStemHash(hash)) {
+            repo.insertUserQuestion({
+              uq_id: newId('uq'),
+              owner_id: user.user_id,
+              question_id: null,
+              stem: stemText,
+              stem_plain: stemText.replace(/\$/g, ''),
+              stem_hash: hash,
+              knowledge_points: located.knowledge_points ?? [],
+              standard_solution: {
+                method: located.standard_solution.method,
+                nodes: located.standard_solution.nodes,
+                answer: located.standard_solution.answer,
+              },
+              full_derivation: located.meta.derivation ?? [],
+              source: {
+                type: 'user_submitted',
+                url: located.source.url,
+                license_note: '用户提交并经模型解答，已去标识化入库，仅供参考',
+              },
+              hit_count: 0,
+              created_at: nowIso(),
+            })
+          }
+        } catch (e) {
+          logger.warn({ err: e, task: ctx.task_id }, '题目写入题库失败，已跳过')
+        }
+      }
+
+      // 判题快照 + 复习计划 + 追问 + 题库写入必须同批落盘：任务显示成功时，数据一定已在磁盘上
       await repo.settle()
     })
 

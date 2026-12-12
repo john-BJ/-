@@ -123,8 +123,8 @@ export function FeynmanView({ gradeTaskId, onBack }: { gradeTaskId: string; onBa
       <div className="spread" style={{ marginBottom: 8 }}>
         <PanelHead
           eyebrow="Feynman"
-          title="讲给同学听"
-          sub="同学没学过这道题，会用它自己的话追问你"
+          title="自查讲解"
+          sub="用大白话把出错的那一步讲清楚；系统只在后台核对要点，不展示追问原文"
         />
         <button className="btn btn-sm" onClick={onBack}>
           返回详情
@@ -132,7 +132,7 @@ export function FeynmanView({ gradeTaskId, onBack }: { gradeTaskId: string; onBa
       </div>
 
       <Banner tone="info">
-        {view?.plan_note ?? '固定 2 轮：第 1 轮同学提问，第 2 轮对同一个点补漏重讲。'}
+        {view?.plan_note ?? '固定 2 轮：第 1 轮你自己讲这一步，第 2 轮针对同一个点补漏重讲。'}
         {session?.template_version && <span className="mono"> · {session.template_version}</span>}
       </Banner>
 
@@ -148,14 +148,14 @@ export function FeynmanView({ gradeTaskId, onBack }: { gradeTaskId: string; onBa
         {rounds.map((r) => (
           <div key={r.round_id} className="chat-round">
             <div className="round-tag">
-              {r.round_kind === 'ask' ? `第 ${r.idx} 轮 · 同学提问` : `第 ${r.idx} 轮 · 换个说法重讲`}
+              {r.round_kind === 'ask' ? `第 ${r.idx} 轮 · 自查讲解` : `第 ${r.idx} 轮 · 换个说法重讲`}
               {r.probe_type && <Badge tone="neutral">{probeLabel(r.probe_type)}</Badge>}
               {r.jargon_flag && <Badge tone="warn">用术语代替了解释</Badge>}
             </div>
 
             <div className="bubble bubble-student">
-              <div className="bubble-name">同学</div>
-              <div className="bubble-text">{r.q_text}</div>
+              <div className="bubble-name">本轮要求</div>
+              <div className="bubble-text">{roundPrompt(r)}</div>
             </div>
 
             {r.a_text ? (
@@ -179,7 +179,7 @@ export function FeynmanView({ gradeTaskId, onBack }: { gradeTaskId: string; onBa
                     </Badge>
                   </div>
                 )}
-                {r.gap && <div className="bubble-gap">同学还是没懂：{r.gap}</div>}
+                {r.gap && <div className="bubble-gap">还没讲透：{r.gap}</div>}
               </div>
             ) : (
               <div className="answer-box">
@@ -187,7 +187,7 @@ export function FeynmanView({ gradeTaskId, onBack }: { gradeTaskId: string; onBa
                   className="field"
                   rows={4}
                   value={answer}
-                  placeholder="用你自己的话讲给同学听，别用术语糊弄他…"
+                  placeholder="用你自己的话讲：这一步为什么这么做？依据哪个条件？容易错在哪？"
                   onChange={(e) => setAnswer(e.target.value)}
                 />
                 <div className="row">
@@ -235,11 +235,18 @@ export function FeynmanView({ gradeTaskId, onBack }: { gradeTaskId: string; onBa
 
       {!finished && current && (
         <div className="hint" style={{ marginTop: 12 }}>
-          提示：用大白话讲，别用「单调性」这类词；同学会揪住你没讲清的那一点再问一次。
+          提示：用大白话讲，别用「单调性」这类词；系统会在后台核对错误点、关键思路与难点，不给提示。
         </div>
       )}
     </div>
   )
+}
+
+/** 追问原文只存台账、不对用户展示：界面统一用固定要求文案 */
+function roundPrompt(r: Round): string {
+  return r.round_kind === 'ask'
+    ? '用你自己的话讲清这道题里你出错的那一步：为什么这么做、依赖哪个条件、容易错在哪。'
+    : '刚才那一点还没讲透，换个说法再讲一遍：先说条件和因果，再给结论，别用术语代替解释。'
 }
 
 function probeLabel(p: string): string {
