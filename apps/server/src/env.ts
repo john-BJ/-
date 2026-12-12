@@ -37,16 +37,30 @@ export const env = {
   providerMode: (str(process.env.PROVIDER_MODE, 'auto') || 'auto') as 'auto' | 'mock' | 'live',
   llmTimeoutSec: Number(str(process.env.LLM_TIMEOUT_SEC, '120')) || 120,
   // 印刷体通道优先快速失败：模型不兼容时尽快切到视觉兜底，而不是让学生等 120 秒
-  ocrTimeoutSec: Number(str(process.env.OCR_TIMEOUT_SEC, '25')) || 25,
+  ocrTimeoutSec: Number(str(process.env.OCR_TIMEOUT_SEC, '20')) || 20,
+  /** 视觉档位：fast=8B（约 15–30s）| quality=32B（约 60–130s，更稳） */
+  visionProfile: (str(process.env.VISION_PROFILE, 'fast') || 'fast') === 'quality' ? 'quality' : 'fast',
+  /** 视觉单次超时：fast 90s / quality 180s，可用 VISION_TIMEOUT_SEC 覆盖 */
+  visionTimeoutSec:
+    Number(str(process.env.VISION_TIMEOUT_SEC, '')) ||
+    ((str(process.env.VISION_PROFILE, 'fast') || 'fast') === 'quality' ? 180 : 90),
   // 真题仅作来源标记，允许调用模型（BUG-15）
   modelExamPolicy: str(process.env.MODEL_EXAM_POLICY, 'allow'),
+  /** 视觉通道走哪家：siliconflow（默认，Qwen3-VL）| zhipu（GLM） */
+  visionProvider: (str(process.env.VISION_PROVIDER, 'siliconflow') || 'siliconflow') as 'siliconflow' | 'zhipu',
 
   siliconflow: {
     baseUrl: str(process.env.SILICONFLOW_BASE_URL, 'https://api.siliconflow.cn/v1'),
     keyOcr: str(process.env.SILICONFLOW_KEY_OCR),
     keyDeepseek: str(process.env.SILICONFLOW_KEY_DEEPSEEK),
     keyAsr: str(process.env.SILICONFLOW_KEY_ASR),
-    modelOcr: str(process.env.MODEL_OCR, 'deepseek-ai/DeepSeek-OCR'),
+    modelOcr: str(process.env.MODEL_OCR, 'Qwen/Qwen3-VL-8B-Instruct'),
+    modelVision: str(
+      process.env.MODEL_VISION,
+      (str(process.env.VISION_PROFILE, 'fast') || 'fast') === 'quality'
+        ? 'Qwen/Qwen3-VL-32B-Instruct'
+        : 'Qwen/Qwen3-VL-8B-Instruct',
+    ),
     modelDeepseek: str(process.env.MODEL_DEEPSEEK, 'deepseek-ai/DeepSeek-V4.1-Flash'),
     modelAsr: str(process.env.MODEL_ASR, 'XingChenAGI/XingChenASR-V3.2-Ultra'),
     modelFeynman: str(
@@ -62,6 +76,52 @@ export const env = {
   feynmanTemplateVersion: str(process.env.FEYNMAN_TEMPLATE_VERSION, 'feynman-tpl-2.0.0'),
   pdfTemplateVersion: 'tpl-1.0.0',
   pdfRenderVersion: 'pdf-render-1.0.0',
+
+  /* ---------------- 用户协议（登录勾选同意，版本变化要求重新同意） ---------------- */
+  termsVersion: str(process.env.TERMS_VERSION, 'v1'),
+  /** 协议生效日期（展示用，需与法务文本一致） */
+  termsEffectiveAt: str(process.env.TERMS_EFFECTIVE_AT, '2026-12-11'),
+  /** 协议展示用的运营主体；未配置时页面显式标注"待确认" */
+  termsOperator: str(process.env.TERMS_OPERATOR),
+  /** 协议正文目录：<APP_ROOT>/docs/legal/terms-<version>.md */
+  termsDir: path.resolve(APP_ROOT, str(process.env.TERMS_DIR, 'docs/legal')),
+
+  /* ---------------- 题库定位阈值 ---------------- */
+  /** 相似度命中的候选间距下限：top1-top2 小于该值视为"疑似命中"，不自动复用标准解 */
+  locateMargin: Number(str(process.env.LOCATE_MARGIN, '0.08')) || 0.08,
+  /** 高于该相似度视为强命中（同模板换数字的误命中主要出现在中段区间） */
+  locateHighScore: Number(str(process.env.LOCATE_HIGH_SCORE, '0.85')) || 0.85,
+
+  /* ---------------- 联网检索（未配置时显式降级，不伪造来源） ---------------- */
+  search: {
+    /** none=未接入；searxng=自建 SearXNG JSON 接口；bing=Bing Web Search v7 */
+    provider: (str(process.env.SEARCH_PROVIDER, 'none') || 'none') as 'none' | 'searxng' | 'bing',
+    baseUrl: str(process.env.SEARCH_BASE_URL, 'https://api.bing.microsoft.com/v7.0/search'),
+    key: str(process.env.SEARCH_KEY),
+    timeoutSec: Number(str(process.env.SEARCH_TIMEOUT_SEC, '8')) || 8,
+    maxResults: Number(str(process.env.SEARCH_MAX_RESULTS, '5')) || 5,
+  },
+  /** 解题自检（第二遍验算修订）：默认开启，可用 REASON_SELF_CHECK=0 关闭 */
+  reasonSelfCheck: str(process.env.REASON_SELF_CHECK, '1') !== '0',
+
+  /* ---------------- 题库导入（BANK_* / ADMIN_*，见题库导入需求说明 §8.2） ---------------- */
+  /** 题库数据文件；默认 <DATA_DIR>/bank/questions.json */
+  bankFile: path.resolve(APP_ROOT, str(process.env.BANK_FILE, path.join(str(process.env.DATA_DIR, 'data'), 'bank', 'questions.json'))),
+  /** 导入前快照目录 */
+  bankBackupDir: path.resolve(APP_ROOT, str(process.env.BANK_BACKUP_DIR, path.join(str(process.env.DATA_DIR, 'data'), 'bank', 'backups'))),
+  /** 允许从服务器目录读取导入文件的目录（path 参数只接受该目录下） */
+  bankImportDir: path.resolve(APP_ROOT, str(process.env.BANK_IMPORT_DIR, path.join(str(process.env.DATA_DIR, 'data'), 'bank', 'inbox'))),
+  /** 题图静态目录（figures/*.png） */
+  bankFiguresDir: path.resolve(APP_ROOT, str(process.env.BANK_FIGURES_DIR, path.join(str(process.env.DATA_DIR, 'data'), 'bank', 'figures'))),
+  /** 导入任务与审计日志目录 */
+  bankJobDir: path.resolve(APP_ROOT, str(process.env.BANK_JOB_DIR, path.join(str(process.env.DATA_DIR, 'data'), 'bank'))),
+  bankMaxImportMb: Number(str(process.env.MAX_IMPORT_MB, '50')) || 50,
+  bankMaxImportCount: Number(str(process.env.MAX_IMPORT_COUNT, '5000')) || 5000,
+  bankBackupKeep: Number(str(process.env.BACKUP_KEEP, '10')) || 10,
+  /** 管理接口前缀（需求 §9.1 的 <ADMIN_API_PREFIX>） */
+  adminApiPrefix: normalizeBase(str(process.env.ADMIN_API_PREFIX, '/api/admin')),
+  /** 管理令牌：唯一的管理员闸门；未配置时管理接口 503（需求 §8.3 允许的临时方案） */
+  adminToken: str(process.env.ADMIN_TOKEN),
 }
 
 /** 三把密钥齐备才算 live 可用；否则自动降级为 mock，并在 UI 明示（不允许静默伪装真实识别） */

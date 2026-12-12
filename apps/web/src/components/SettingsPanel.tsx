@@ -25,6 +25,27 @@ export function SettingsPanel({
   const [health, setHealth] = useState<ModelsHealth | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+
+  async function exportMine() {
+    setExporting(true)
+    setExportError(null)
+    try {
+      const data = await api.exportData()
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `cuoti-export-${new Date().toISOString().slice(0, 10)}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : '导出失败')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   async function test() {
     setBusy(true)
@@ -110,11 +131,24 @@ export function SettingsPanel({
         </section>
 
         <section>
+          <div className="field-label">数据</div>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span className="hint">导出本人错题、复习与讲解记录（JSON），不含追问原文与密钥。</span>
+            <button className="btn btn-sm" onClick={() => void exportMine()} disabled={exporting}>
+              {exporting ? <Spinner /> : null}
+              {exporting ? '打包中…' : '导出我的数据'}
+            </button>
+          </div>
+          {exportError && <Banner tone="err">{exportError}</Banner>}
+        </section>
+
+        <section>
           <div className="field-label">本轮范围</div>
           <div className="hint" style={{ lineHeight: 1.8 }}>
-            已实现：① 拍照上传 → ② 双通道识别 → ②b 回显确认 → ③ 题目定位 → ④ 首次批改。
+            已实现：① 拍照上传 → ② 双通道识别 → ②b 回显确认（题干可修正）→ ③ 题库优先定位 →
+            ④ 首次批改 → ⑤ 艾宾浩斯复习 → ⑥ 讲解检验 → 补做（复制错题）。
             <br />
-            未实现（入口已置灰）：⑤ 艾宾浩斯调度 · ⑥ 费曼追问 · ⑦ PDF 归档 · 同类题推荐。
+            未实现（入口已置灰）：⑦ PDF 归档 · 同类题推荐。
           </div>
         </section>
 

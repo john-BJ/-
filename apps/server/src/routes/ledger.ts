@@ -85,6 +85,7 @@ export default async function ledgerRoutes(app: FastifyInstance) {
         overdue: Boolean(schedule && schedule.due_at < new Date().toISOString()),
         pdf_id: pdf?.pdf_id ?? null,
         pdf_status: pdf?.status ?? null,
+        copy_count: repo.listCopyAttempts(user.user_id, r.task_id).length,
       }
     })
 
@@ -134,7 +135,16 @@ export default async function ledgerRoutes(app: FastifyInstance) {
     const loc = sol ? repo.getLocate(sol.confirm_id) : undefined
     const sessions = repo.listSessions(user.user_id, grade_task_id).map((s) => ({
       ...s,
-      rounds: repo.listRounds(s.session_id),
+      // C1：追问原文只留台账，不下发前端
+      rounds: repo.listRounds(s.session_id).map((r) => ({ ...r, q_text: '' })),
+    }))
+    const copies = repo.listCopyAttempts(user.user_id, grade_task_id).map((c) => ({
+      copy_id: c.copy_id,
+      created_at: c.created_at,
+      steps_count: c.steps_count,
+      overall: c.grading?.overall ?? null,
+      primary_label: c.grading?.error_localization?.primary_label ?? null,
+      first_error_step: c.grading?.error_localization?.first_error_step ?? null,
     }))
     return {
       grading: g.result,
@@ -143,6 +153,8 @@ export default async function ledgerRoutes(app: FastifyInstance) {
       attempts: repo.listAttempts(user.user_id, grade_task_id),
       feynman: sessions,
       state: stateOf(grade_task_id, user.user_id),
+      copies,
+      copy_count: copies.length,
       pdfs: repo.listPdfs(user.user_id).filter((p) => p.scope.includes(grade_task_id)),
     }
   })

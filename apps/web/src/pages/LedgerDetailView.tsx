@@ -16,12 +16,14 @@ export function LedgerDetailView({
   onGrade,
   onFeynman,
   onRedo,
+  onCopy,
 }: {
   gradeTaskId: string
   onBack: () => void
   onGrade: () => void
   onFeynman: () => void
   onRedo: () => void
+  onCopy: () => void
 }) {
   const [data, setData] = useState<any>(null)
   const [error, setError] = useState<string | null>(null)
@@ -166,6 +168,23 @@ export function LedgerDetailView({
         )}
       </section>
 
+      <section className="detail-block">
+        <h3>补做记录（复制这道题）</h3>
+        {(data.copies ?? []).length === 0 ? (
+          <div className="hint">还没有补做记录。点下方「复制这道题」，题干已带出，只需填新的步骤。</div>
+        ) : (
+          <ul className="detail-list">
+            {data.copies.map((c: any) => (
+              <li key={c.copy_id}>
+                {new Date(c.created_at).toLocaleString('zh-CN')} · {c.steps_count} 步 · 结果 {c.overall ?? '未判定'}
+                {c.primary_label ? ` · ${c.primary_label}` : ''}
+                {c.first_error_step != null ? ` · 首错步 ${c.first_error_step}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <div className="row" style={{ marginTop: 16, flexWrap: 'wrap' }}>
         <button className="btn btn-primary" onClick={onGrade}>
           看解析
@@ -173,8 +192,11 @@ export function LedgerDetailView({
         <button className="btn" onClick={onRedo}>
           复做
         </button>
+        <button className="btn" onClick={onCopy}>
+          复制这道题
+        </button>
         <button className="btn" onClick={onFeynman}>
-          讲给同学听
+          自查讲解
         </button>
       </div>
     </div>

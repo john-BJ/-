@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { logout, restoreSession, type PublicUser } from './lib/api'
+import { api, logout, restoreSession, type PublicUser } from './lib/api'
 import { navigate, useRoute } from './lib/router'
 import { useFlow } from './store/useFlow'
 import { LoginView } from './pages/LoginView'
@@ -13,7 +13,9 @@ import { LedgerDetailView } from './pages/LedgerDetailView'
 import { ReviewView } from './pages/ReviewView'
 import { FeynmanView } from './pages/FeynmanView'
 import { ReviewResultView } from './pages/ReviewResultView'
+import { CopyView } from './pages/CopyView'
 import { SettingsPanel } from './components/SettingsPanel'
+import { TermsGate } from './components/TermsGate'
 import { useLayoutTier } from './features/responsive/useLayoutTier'
 import { Badge, Banner, Spinner, Stepper } from './components/ui'
 
@@ -27,13 +29,24 @@ export default function App() {
   const [user, setUser] = useState<PublicUser | null>(null)
   const [ready, setReady] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** null=未知/无需门槛；false=协议版本落后，需重新勾选 */
+  const [termsOk, setTermsOk] = useState<boolean | null>(null)
   const booted = useRef(false)
 
   useEffect(() => {
     if (booted.current) return
     booted.current = true
     restoreSession()
-      .then((u) => setUser(u))
+      .then(async (u) => {
+        setUser(u)
+        if (!u) return
+        try {
+          const me = await api.me()
+          setTermsOk(me.terms.accepted)
+        } catch {
+          setTermsOk(true)
+        }
+      })
       .finally(() => setReady(true))
     void flow.bootstrap()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,6 +81,7 @@ export default function App() {
     void logout()
     flow.reset()
     setUser(null)
+    setTermsOk(null)
     setSettingsOpen(false)
     navigate('/flow', { replace: true })
   }
@@ -116,6 +130,15 @@ export default function App() {
           V4：①拍照 → ②双通道识别 → ②b回显确认 → ③定位 → ④首次批改 → ⑤复习判题 → ⑥费曼两轮 → ⑦PDF
         </footer>
       </>
+    )
+  }
+
+  if (user && termsOk === false) {
+    return (
+      <TermsGate
+        onAccepted={() => setTermsOk(true)}
+        onLogout={handleLogout}
+      />
     )
   }
 
@@ -170,6 +193,7 @@ export default function App() {
               flow.startRedo(id)
               navigate('/flow')
             }}
+            onCopy={(id) => navigate(`/copy/${id}`)}
           />
         )}
 
@@ -183,6 +207,15 @@ export default function App() {
               flow.startRedo(route.id)
               navigate('/flow')
             }}
+            onCopy={() => navigate(`/copy/${route.id}`)}
+          />
+        )}
+
+        {route.name === 'copy' && (
+          <CopyView
+            gradeTaskId={route.id}
+            onBack={() => navigate('/ledger')}
+            onDetail={(id) => navigate(`/ledger/${id}`)}
           />
         )}
 

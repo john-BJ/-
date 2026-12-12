@@ -18,8 +18,13 @@ export interface UserRec {
   created_at: string
   /** 令牌版本：递增即让该用户已签发的 access/refresh 全部失效 */
   token_version?: number
-  /** 当前有效 refresh 的 jti 哈希（轮换后旧 refresh 立即失效） */
+  /** 当前有效 refresh 的 jti 哈希（轮换后旧 refresh 立即失效；兼容旧字段，仅保留最近一条） */
   refresh_jti?: string | null
+  /** 多设备并存：每个设备一条 refresh 记录（新方案，优先读这个） */
+  refresh_jtis?: { hash: string; created_at: string }[]
+  /** 已同意的用户协议版本与时间（登录/注册时勾选） */
+  consent_terms_version?: string | null
+  consented_at?: string | null
 }
 
 export interface ImageRec {
@@ -52,6 +57,10 @@ export interface GradingRec {
   result: GradeResult
   derivation: { text: string; latex: string | null }[]
   created_at: string
+  /** ocr=常规批改；copy=复制错题补做（不进台账卡片、不建复习计划） */
+  source?: 'ocr' | 'copy'
+  /** 复制错题指向的原批改 task_id */
+  copied_from?: string | null
 }
 
 export interface NoteRec {
@@ -198,6 +207,57 @@ export interface BatchCandidateRec {
   created_at: string
 }
 
+/* ---------------------------- 下一迭代：公共题池 ---------------------------- */
+
+/** 用户题目写回题库（全站共享；owner_id 仅作贡献者留痕，不做可见性隔离） */
+export interface UserQuestionRec {
+  uq_id: string
+  /** 首个提交者；继续被命中不再改主 */
+  owner_id: string
+  question_id: string | null
+  stem: string
+  stem_plain: string
+  /** sha256(normText(stem_plain))，完全相同判定用 */
+  stem_hash: string
+  knowledge_points: string[]
+  standard_solution: { method: string; nodes: any[]; answer: string }
+  full_derivation: { text: string; latex: string | null }[]
+  source: { type: 'user_submitted'; url: string | null; license_note: string }
+  hit_count: number
+  created_at: string
+}
+
+/** 复制错题的一次补做记录（归属原题，不新增错题卡片） */
+export interface CopyAttemptRec {
+  copy_id: string
+  owner_id: string
+  /** 原批改 task_id */
+  grade_task_id: string
+  question_id: string | null
+  stem: string
+  knowledge_points: string[]
+  image_id: string | null
+  steps_count: number
+  grading: GradeResult | null
+  created_at: string
+}
+
+/** 费曼追问：首次批改时生成并存入台账，仅服务端使用（不对用户展示原文） */
+export interface FeynmanProbeRec {
+  probe_id: string
+  owner_id: string
+  grade_task_id: string
+  question_id: string | null
+  probe_text: string
+  target_error: string
+  key_idea: string
+  difficulty: 1 | 2 | 3
+  probe_type: string
+  source: 'ai' | 'template'
+  template_id: string | null
+  created_at: string
+}
+
 /* --------------------------------- 数据库 --------------------------------- */
 
 class Repo {
@@ -279,6 +339,9 @@ class Repo {
       pdf_records: [],
       batches: [],
       batch_candidates: [],
+      user_questions: [],
+      copy_attempts: [],
+      feynman_probes: [],
     }
   }
 
@@ -514,6 +577,64 @@ class Repo {
     return this.findUserById(user_id)?.refresh_jti ?? null
   }
 
+  /** 多设备：追加一条 refresh（超过 10 条淘汰最旧） */
+  addRefreshJti(user_id: string, hash: string) {
+    const u = this.findUserById(user_id)
+    if (!u) return
+    this.tx(() => {
+      const list = Array.isArray(u.refresh_jtis) ? u.refresh_jtis.filter((x) => x.hash !== hash) : []
+      list.push({ hash, created_at: nowIso() })
+      u.refresh_jtis = list.slice(-10)
+      // 兼容旧字段与旧校验逻辑：保留最近一条
+      u.refresh_jti = hash
+    })
+  }
+
+  /** 校验 refresh：命中多设备列表或旧单值字段都算有效 */
+  hasRefreshJti(user_id: string, hash: string): boolean {
+    const u = this.findUserById(user_id)
+    if (!u) return false
+    if (Array.isArray(u.refresh_jtis) && u.refresh_jtis.some((x) => x.hash === hash)) return true
+    return (u.refresh_jti ?? null) === hash
+  }
+
+  /** 登出单个设备：只移除该 refresh，其它设备继续可用 */
+  removeRefreshJti(user_id: string, hash: string) {
+    const u = this.findUserById(user_id)
+    if (!u) return
+    this.tx(() => {
+      if (Array.isArray(u.refresh_jtis)) u.refresh_jtis = u.refresh_jtis.filter((x) => x.hash !== hash)
+      if ((u.refresh_jti ?? null) === hash) {
+        u.refresh_jti = u.refresh_jtis?.length ? u.refresh_jtis[u.refresh_jtis.length - 1].hash : null
+      }
+    })
+  }
+
+  clearRefreshJtis(user_id: string) {
+    const u = this.findUserById(user_id)
+    if (!u) return
+    this.tx(() => {
+      u.refresh_jtis = []
+      u.refresh_jti = null
+    })
+  }
+
+  /* ------------------------------ 用户协议同意 ------------------------------ */
+
+  getConsent(user_id: string): { version: string | null; at: string | null } {
+    const u = this.findUserById(user_id)
+    return { version: u?.consent_terms_version ?? null, at: u?.consented_at ?? null }
+  }
+
+  setConsent(user_id: string, version: string) {
+    const u = this.findUserById(user_id)
+    if (!u) return
+    this.tx(() => {
+      u.consent_terms_version = version
+      u.consented_at = nowIso()
+    })
+  }
+
   findUserByEmailInsensitive(email: string): UserRec | undefined {
     return this.findUserByEmail(email)
   }
@@ -663,6 +784,8 @@ class Repo {
       result: r,
       derivation: rec.derivation,
       created_at: rec.created_at,
+      source: rec.source ?? 'ocr',
+      copied_from: rec.copied_from ?? null,
     }
     this.tx(() => {
       const i = this.data.gradings.findIndex((g: any) => g.task_id === rec.task_id)
@@ -673,26 +796,48 @@ class Repo {
 
   countGradings(owner_id: string, opts: { labels?: string[]; overall?: string } = {}): number {
     return this.data.gradings
-      .filter((r: any) => r.owner_id === owner_id)
+      .filter((r: any) => r.owner_id === owner_id && (r.source ?? 'ocr') !== 'copy')
       .filter((r: any) => (opts.labels?.length ? opts.labels.includes(r.primary_label) : true))
       .filter((r: any) => (opts.overall ? r.overall === opts.overall : true)).length
   }
 
   getGrading(task_id: string): GradingRec | undefined {
     const r = this.byId(this.data.gradings, 'task_id', task_id)
-    return r ? { task_id: r.task_id, confirm_id: r.confirm_id, owner_id: r.owner_id, result: r.result, derivation: r.derivation, created_at: r.created_at } : undefined
+    return r
+      ? {
+          task_id: r.task_id,
+          confirm_id: r.confirm_id,
+          owner_id: r.owner_id,
+          result: r.result,
+          derivation: r.derivation,
+          created_at: r.created_at,
+          source: r.source ?? 'ocr',
+          copied_from: r.copied_from ?? null,
+        }
+      : undefined
   }
 
   findGradingByConfirm(confirm_id: string, owner_id: string): GradingRec | undefined {
     const r = this.data.gradings.find((g: any) => g.confirm_id === confirm_id && g.owner_id === owner_id)
-    return r ? { task_id: r.task_id, confirm_id: r.confirm_id, owner_id: r.owner_id, result: r.result, derivation: r.derivation, created_at: r.created_at } : undefined
+    return r
+      ? {
+          task_id: r.task_id,
+          confirm_id: r.confirm_id,
+          owner_id: r.owner_id,
+          result: r.result,
+          derivation: r.derivation,
+          created_at: r.created_at,
+          source: r.source ?? 'ocr',
+          copied_from: r.copied_from ?? null,
+        }
+      : undefined
   }
 
   listGradings(owner_id: string, opts: { labels?: string[]; overall?: string; limit?: number; offset?: number } = {}): RecordSummary[] {
     const limit = Math.min(10000, opts.limit ?? 50)
     const offset = Math.max(0, opts.offset ?? 0)
     return this.data.gradings
-      .filter((r: any) => r.owner_id === owner_id)
+      .filter((r: any) => r.owner_id === owner_id && (r.source ?? 'ocr') !== 'copy')
       .filter((r: any) => (opts.labels?.length ? opts.labels.includes(r.primary_label) : true))
       .filter((r: any) => (opts.overall ? r.overall === opts.overall : true))
       .sort((a: any, b: any) => b.created_at.localeCompare(a.created_at))
@@ -713,7 +858,7 @@ class Repo {
   labelCounts(owner_id: string): { label: string; count: number }[] {
     const map = new Map<string, number>()
     for (const r of this.data.gradings) {
-      if (r.owner_id !== owner_id || !r.primary_label) continue
+      if (r.owner_id !== owner_id || !r.primary_label || (r.source ?? 'ocr') === 'copy') continue
       map.set(r.primary_label, (map.get(r.primary_label) ?? 0) + 1)
     }
     return [...map.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
@@ -722,7 +867,7 @@ class Repo {
   overallCounts(owner_id: string): { overall: string; count: number }[] {
     const map = new Map<string, number>()
     for (const r of this.data.gradings) {
-      if (r.owner_id !== owner_id) continue
+      if (r.owner_id !== owner_id || (r.source ?? 'ocr') === 'copy') continue
       map.set(r.overall, (map.get(r.overall) ?? 0) + 1)
     }
     return [...map.entries()].map(([overall, count]) => ({ overall, count }))
@@ -779,6 +924,13 @@ class Repo {
       .filter((r: ReviewScheduleRec) => r.owner_id === owner_id && r.due_at <= beforeIso && r.status !== 'paused')
       .sort((a: ReviewScheduleRec, b: ReviewScheduleRec) => a.due_at.localeCompare(b.due_at))
       .slice(0, 200)
+  }
+
+  /** 本人全部复习计划（导出用，不限到期） */
+  listSchedules(owner_id: string): ReviewScheduleRec[] {
+    return this.data.review_schedules
+      .filter((r: ReviewScheduleRec) => r.owner_id === owner_id)
+      .sort((a: ReviewScheduleRec, b: ReviewScheduleRec) => a.due_at.localeCompare(b.due_at))
   }
 
   advanceSchedule(grade_task_id: string, passed: boolean, intervals: number[]) {
@@ -923,6 +1075,70 @@ class Repo {
     const cur = this.byId(this.data.batch_candidates, 'cand_id', cand_id)
     if (!cur) return
     this.tx(() => Object.assign(cur, { state: patch.state ?? cur.state, question_id: patch.question_id ?? cur.question_id }))
+  }
+
+  /* =========================== 下一迭代：公共题池 =========================== */
+
+  insertUserQuestion(rec: UserQuestionRec) {
+    this.tx(() => {
+      const i = this.data.user_questions.findIndex((r: UserQuestionRec) => r.uq_id === rec.uq_id)
+      if (i >= 0) this.data.user_questions[i] = { ...rec }
+      else this.data.user_questions.push({ ...rec })
+    })
+  }
+
+  findUserQuestionByStemHash(stem_hash: string): UserQuestionRec | undefined {
+    return this.data.user_questions.find((r: UserQuestionRec) => r.stem_hash === stem_hash)
+  }
+
+  listUserQuestions(): UserQuestionRec[] {
+    return this.data.user_questions.slice()
+  }
+
+  bumpUserQuestionHit(uq_id: string) {
+    const cur = this.data.user_questions.find((r: UserQuestionRec) => r.uq_id === uq_id)
+    if (!cur) return
+    this.tx(() => {
+      cur.hit_count = Number(cur.hit_count ?? 0) + 1
+    })
+  }
+
+  /* =========================== 下一迭代：复制错题 =========================== */
+
+  insertCopyAttempt(rec: CopyAttemptRec) {
+    this.tx(() => {
+      const i = this.data.copy_attempts.findIndex((r: CopyAttemptRec) => r.copy_id === rec.copy_id)
+      if (i >= 0) this.data.copy_attempts[i] = { ...rec }
+      else this.data.copy_attempts.push({ ...rec })
+    })
+  }
+
+  getCopyAttempt(copy_id: string): CopyAttemptRec | undefined {
+    return this.byId(this.data.copy_attempts, 'copy_id', copy_id)
+  }
+
+  listCopyAttempts(owner_id: string, grade_task_id: string): CopyAttemptRec[] {
+    return this.data.copy_attempts
+      .filter((r: CopyAttemptRec) => r.owner_id === owner_id && r.grade_task_id === grade_task_id)
+      .sort((a: CopyAttemptRec, b: CopyAttemptRec) => b.created_at.localeCompare(a.created_at))
+  }
+
+  /* ========================= 下一迭代：费曼追问台账 ========================= */
+
+  insertProbe(rec: FeynmanProbeRec) {
+    this.tx(() => this.data.feynman_probes.push({ ...rec }))
+  }
+
+  listProbes(owner_id: string, grade_task_id: string): FeynmanProbeRec[] {
+    return this.data.feynman_probes
+      .filter((r: FeynmanProbeRec) => r.owner_id === owner_id && r.grade_task_id === grade_task_id)
+      .sort((a: FeynmanProbeRec, b: FeynmanProbeRec) => a.created_at.localeCompare(b.created_at))
+  }
+
+  hasProbes(owner_id: string, grade_task_id: string): boolean {
+    return this.data.feynman_probes.some(
+      (r: FeynmanProbeRec) => r.owner_id === owner_id && r.grade_task_id === grade_task_id,
+    )
   }
 }
 

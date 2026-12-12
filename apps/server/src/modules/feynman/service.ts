@@ -88,13 +88,14 @@ export function getSessionView(ownerId: string, sessionId: string): SessionView 
   const current = rounds.find((r) => !r.a_text) ?? null
   return {
     session: s,
-    rounds,
-    current,
+    // C1：追问原文只留在台账（feynman_probes / feynman_rounds），不对用户展示
+    rounds: rounds.map((r) => ({ ...r, q_text: '' })),
+    current: current ? { ...current, q_text: '' } : null,
     finished: Boolean(s.finished_at),
     plan_note:
       s.rounds_planned === 1
         ? '本题无错因（或全对），只进行 1 轮讲解。'
-        : '固定 2 轮：第 1 轮同学提问，第 2 轮对同一个点补漏重讲。',
+        : '固定 2 轮：第 1 轮你自己讲这一步，第 2 轮针对同一个点补漏重讲。',
   }
 }
 
@@ -131,17 +132,21 @@ export function startSession(ownerId: string, gradeTaskId: string): SessionView 
           return r
         })()
 
+  // C1：优先用首次批改时生成的追问（台账内），只作评分依据，前端不下发原文
+  const probes = repo.listProbes(ownerId, gradeTaskId)
+  const firstProbe = probes[0]
+
   repo.insertRound({
     round_id: newId('fr'),
     session_id: session.session_id,
     idx: 1,
-    q_text: plan.text,
-    q_template_id: plan.templateId,
+    q_text: (firstProbe?.probe_text ?? plan.text).slice(0, 200),
+    q_template_id: firstProbe?.template_id ?? plan.templateId,
     a_text: null,
     input_mode: null,
     round_kind: 'ask',
     reask_of: null,
-    probe_type: ctx.label ? probeOf(plan.templateId) : null,
+    probe_type: ctx.label ? (firstProbe?.probe_type ?? probeOf(plan.templateId)) : null,
     jargon_flag: false,
     score: null,
     verdict: null,
@@ -188,12 +193,19 @@ async function scoreAnswer(
   answer: string,
   jargonWord: string | null,
   trace: CallTrace[],
+  probes: { probe_text: string; target_error: string; key_idea: string }[] = [],
 ): Promise<ScoreOut> {
   const payload = {
     question,
     answer,
     goal: ctx.node?.goal ?? '',
     pass_criteria: ctx.node?.pass_criteria ?? '',
+    // 内部评分依据：追问直指的错误点与关键思路（不对用户展示原文）
+    probes: probes.slice(0, 3).map((p) => ({
+      target_error: p.target_error,
+      key_idea: p.key_idea,
+      probe: p.probe_text,
+    })),
     jargon_candidates: jargonWord ? [jargonWord] : [],
   }
   const res = await call<any>(
@@ -283,7 +295,8 @@ export async function submitRound(
 
   // 术语闸门：先词表命中，命中才让评分器顺带判断"有没有解释"
   const hitWord = JARGON_WORDS.find((w) => answer.includes(w)) ?? null
-  const score = await scoreAnswer(ctx, round.q_text, answer, hitWord, trace)
+  const probes = repo.listProbes(ownerId, s.grade_task_id)
+  const score = await scoreAnswer(ctx, round.q_text, answer, hitWord, trace, probes)
 
   const rawVerdict = decideVerdict(score, answer)
   const jargonFlag = Boolean(hitWord && score.jargon_explained !== true)
@@ -327,13 +340,14 @@ export async function submitRound(
       effective === 'uncertain'
         ? renderWithFallback(['T0_FALLBACK'], slots)
         : renderWithFallback(reaskCandidates(), slots)
+    const secondProbe = probes[1] ?? probes[0]
 
     repo.insertRound({
       round_id: newId('fr'),
       session_id: sessionId,
       idx: 2,
-      q_text: plan.text,
-      q_template_id: plan.templateId,
+      q_text: (secondProbe?.probe_text ?? plan.text).slice(0, 200),
+      q_template_id: secondProbe?.template_id ?? plan.templateId,
       a_text: null,
       input_mode: null,
       round_kind: 'reask',

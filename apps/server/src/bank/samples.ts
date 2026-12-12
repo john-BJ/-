@@ -87,7 +87,7 @@ export const SAMPLES: Sample[] = [
     sample_id: 's1',
     title: '指数函数比大小 · 公式抄错（双通道冲突）',
     tag: '冲突 · 概念误用',
-    question_id: 'M-EXP-001',
+    question_id: 'M-DEMO-001',
     image_file: 's1-exp-compare.png',
     page: {
       width: W,
@@ -130,7 +130,7 @@ export const SAMPLES: Sample[] = [
     sample_id: 's2',
     title: '指数方程换元 · 涂改后漏解',
     tag: '涂改 · 低置信 · 跳步',
-    question_id: 'M-EXP-002',
+    question_id: 'M-DEMO-002',
     image_file: 's2-exp-equation.png',
     page: {
       width: W,
@@ -175,7 +175,7 @@ export const SAMPLES: Sample[] = [
     sample_id: 's3',
     title: '指数函数定点 · 平移方向记反',
     tag: '概念误用',
-    question_id: 'M-EXP-003',
+    question_id: 'M-DEMO-003',
     image_file: 's3-exp-anchor.png',
     page: {
       width: W,
@@ -204,7 +204,7 @@ export const SAMPLES: Sample[] = [
     sample_id: 's4',
     title: '指数型复合函数值域 · 漏掉 y>0',
     tag: '切片冲突 · 条件遗漏',
-    question_id: 'M-EXP-004',
+    question_id: 'M-DEMO-004',
     image_file: 's4-exp-range.png',
     page: {
       width: W,
@@ -241,7 +241,7 @@ export const SAMPLES: Sample[] = [
     sample_id: 's5',
     title: '对数运算求值 · 全对样本',
     tag: '全对',
-    question_id: 'M-LOG-001',
+    question_id: 'M-DEMO-005',
     image_file: 's5-log-eval.png',
     page: {
       width: W,
@@ -266,7 +266,7 @@ export const SAMPLES: Sample[] = [
     sample_id: 's6',
     title: '对数定义域 · 解集取错区间',
     tag: '符号错误',
-    question_id: 'M-LOG-002',
+    question_id: 'M-DEMO-006',
     image_file: 's6-log-domain.png',
     page: {
       width: W,
@@ -297,7 +297,7 @@ export const SAMPLES: Sample[] = [
     sample_id: 's7',
     title: '对数式表示 · 系数与指数混淆',
     tag: '字符冲突 · 低置信 · 公式误用',
-    question_id: 'M-LOG-003',
+    question_id: 'M-DEMO-007',
     image_file: 's7-log-express.png',
     page: {
       width: W,

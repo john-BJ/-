@@ -30,8 +30,8 @@ export function signTokens(user: PublicUser) {
   const refresh_token = jwt.sign({ sub: user.user_id, typ: 'refresh', tv, jti }, env.jwtSecret, {
     expiresIn: REFRESH_TTL_SEC,
   })
-  // 只保存 jti 哈希：旧 refresh 轮换后立即失效
-  repo.setRefreshJti(user.user_id, jtiHash(jti))
+  // 多设备并存：每个设备一条 jti 记录；轮换时只失效被用掉的那条
+  repo.addRefreshJti(user.user_id, jtiHash(jti))
   return { access_token, refresh_token, expires_in: ACCESS_TTL_SEC, user }
 }
 
@@ -49,12 +49,43 @@ function decode(token: string, typ: 'access' | 'refresh'): jwt.JwtPayload {
   return p
 }
 
-export function login(email: string, password: string) {
+/* ------------------------------ 用户协议同意 ------------------------------ */
+
+export interface ConsentInput {
+  terms_version?: string
+  accepted?: boolean
+}
+
+export function termsState(userId: string) {
+  const c = repo.getConsent(userId)
+  return {
+    version: env.termsVersion,
+    accepted: c.version === env.termsVersion,
+    accepted_version: c.version,
+    accepted_at: c.at,
+    operator: env.termsOperator || null,
+    url: '/api/legal/terms',
+  }
+}
+
+/** 勾选同意：版本必须与当前一致；返回最新协议状态 */
+export function acceptTerms(userId: string, input: ConsentInput) {
+  if (!input?.accepted) throw err.badRequest('请先阅读并勾选同意用户协议', 'TERMS_REQUIRED')
+  if (String(input.terms_version ?? '') !== env.termsVersion) {
+    throw new ApiError(409, 'TERMS_VERSION_MISMATCH', '协议已更新，请重新阅读后勾选', '刷新页面获取最新协议')
+  }
+  repo.setConsent(userId, env.termsVersion)
+  return termsState(userId)
+}
+
+export function login(email: string, password: string, consent?: ConsentInput) {
   const user = repo.findUserByEmail(email)
   if (!user || hashPassword(password, user.password_salt) !== user.password_hash) {
     throw new ApiError(401, 'BAD_CREDENTIALS', '邮箱或密码不正确')
   }
-  return signTokens(publicUser(user))
+  if (consent?.accepted) acceptTerms(user.user_id, consent)
+  const tokens = signTokens(publicUser(user))
+  return { ...tokens, terms: termsState(user.user_id) }
 }
 
 export function assertRegisterInput(email: string, password: string, displayName: string) {
@@ -66,16 +97,24 @@ export function assertRegisterInput(email: string, password: string, displayName
   if (name.length > 20) throw err.badRequest('昵称最多 20 个字', 'BAD_NAME')
 }
 
-export function register(email: string, password: string, displayName: string) {
+export function register(email: string, password: string, displayName: string, consent?: ConsentInput) {
   const mail = String(email ?? '').trim()
   const name = String(displayName ?? '').trim()
   const pwd = String(password ?? '')
 
   assertRegisterInput(mail, pwd, name)
+  // 注册必须在同一请求里带上"已阅读并同意"，否则不建账号（不留半套同意状态）
+  if (consent && !consent.accepted) {
+    throw err.badRequest('请先阅读并勾选同意用户协议', 'TERMS_REQUIRED')
+  }
+  if (consent && String(consent.terms_version ?? '') !== env.termsVersion) {
+    throw new ApiError(409, 'TERMS_VERSION_MISMATCH', '协议已更新，请重新阅读后勾选', '刷新页面获取最新协议')
+  }
 
   // 已注册与未注册返回同一响应体，避免邮箱枚举；两种情况都由前端引导去登录（BUG-11）
   if (!repo.findUserByEmail(mail)) {
-    repo.createUser({ email: mail, display_name: name, password: pwd })
+    const created = repo.createUser({ email: mail, display_name: name, password: pwd })
+    if (consent?.accepted) repo.setConsent(created.user_id, env.termsVersion)
   }
   return { pending: true, message: '注册请求已受理，请使用该邮箱登录' }
 }
@@ -83,17 +122,34 @@ export function register(email: string, password: string, displayName: string) {
 export function refresh(refreshToken: string) {
   const p = decode(refreshToken, 'refresh')
   const sub = String(p.sub)
-  const stored = repo.getRefreshJti(sub)
-  if (!stored || !p.jti || jtiHash(String(p.jti)) !== stored) throw err.unauthorized()
+  const jti = String(p.jti ?? '')
+  if (!jti || !repo.hasRefreshJti(sub, jtiHash(jti))) throw err.unauthorized()
   const user = repo.findUserById(sub)
   if (!user) throw err.unauthorized()
+  // 轮换：先吊销本条，再签发新的（其它设备不受影响）
+  repo.removeRefreshJti(sub, jtiHash(jti))
   return signTokens(publicUser(user))
 }
 
-/** 退出登录：递增版本，已签发的 access 与 refresh 全部失效 */
-export function logout(userId: string) {
+/**
+ * 退出登录：
+ * - 带 refresh_token → 只吊销该设备，其它设备继续可用；
+ * - 不带 → 递增 token_version，所有设备立即失效（兼容旧客户端与"全端下线"语义）。
+ */
+export function logout(userId: string, refreshToken?: string) {
+  if (refreshToken) {
+    try {
+      const p = jwt.verify(refreshToken, env.jwtSecret) as jwt.JwtPayload
+      if (p.typ === 'refresh' && String(p.sub) === userId && p.jti) {
+        repo.removeRefreshJti(userId, jtiHash(String(p.jti)))
+        return { ok: true, scope: 'device' }
+      }
+    } catch {
+      /* 令牌损坏按全端下线处理 */
+    }
+  }
   repo.bumpTokenVersion(userId)
-  return { ok: true }
+  return { ok: true, scope: 'all' }
 }
 
 /** 只接受 Authorization: Bearer；不再支持 ?token=（BUG-09） */
