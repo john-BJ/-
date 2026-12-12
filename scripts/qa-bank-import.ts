@@ -21,7 +21,7 @@ const prefix = (process.env.ADMIN_API_PREFIX || '/api/admin').replace(/\/+$/, ''
 const ROOT = `http://127.0.0.1:${port}${basePath === '/' ? '' : basePath}`
 const API = ROOT + prefix
 const TOKEN = process.env.ADMIN_TOKEN || ''
-const BANK = path.resolve(process.env.BANK_FILE || 'data/bank/questions.json')
+const BANK = path.resolve(process.env.BANK_FILE || 'assets/bank/questions.json')
 const TMP = path.resolve('data/bank/tmp')
 
 const results: { id: string; name: string; pass: boolean; detail: string }[] = []

@@ -289,7 +289,7 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 | `MODEL_ASR` | `XingChenAGI/XingChenASR-V3.2-Ultra` | 语音转写 |
 | `MODEL_EXAM_POLICY` | `allow` | 真题仅作来源标记，允许调用模型（V0.4.1 起） |
 | `FEYNMAN_TEMPLATE_VERSION` | `feynman-tpl-2.0.0` | 与问句一起落库 |
-| `BANK_FILE` | `data/bank/questions.json` | 题库数据文件；缺失时降级为内置演示题 |
+| `BANK_FILE` | `assets/bank/questions.json` | 题库数据文件（随代码入库）；缺失时降级为内置演示题 |
 | `ADMIN_TOKEN` | 空 | 题库管理接口凭据；未配置时 `/api/admin/*` 返回 503 |
 | `TERMS_VERSION` | `v1` | 用户协议版本，升级后要求重新确认 |
 | `SEARCH_PROVIDER` | `none` | 未命中时的联网取证：`searxng` / `bing` / `none` |
@@ -357,7 +357,7 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 ## 已知限制
 
 1. **OCR 精度**：DeepSeek-OCR 对上下标与 `lg/log` 易误读，且不返回 bbox；双通道互校会降级为"仅手写"。必须保留人工确认。详见 [OCR 替换验证](docs/ocr-replacement-verification.md)。
-2. **题库规模**：正式题库 937 题（讲义例题整理，`data/bank/questions.json`，15 个专题、57 处题图，截至春季第 4 讲），经管理接口导入；另有 8 道内置演示题 `M-DEMO-001～008` 专门用于跑通闭环。
+2. **题库规模**：正式题库 937 题（讲义例题整理，`assets/bank/questions.json`，15 个专题、57 处题图，截至春季第 4 讲），经管理接口导入；另有 8 道内置演示题 `M-DEMO-001～008` 专门用于跑通闭环。
 3. **单档案**：暂不支持家长/学生多档案切换。
 4. **未实现**：⑦ PDF 归档、⑭ 整卷批量导入、双路检索互校、F1 跨端同步。
 5. **F1 未落地的原因**：同步协议需要 `questions.row_version/updated_at` 作为下行变更源，而题库文件只有 `updated_at`、没有 `row_version`；设备远程登出需要可吊销的 refresh，当前是无状态 JWT。两者都会改动认证与题库模型，超出本轮「不改主逻辑」的边界。

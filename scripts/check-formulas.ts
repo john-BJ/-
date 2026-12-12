@@ -18,7 +18,7 @@ type Q = {
   solution_nodes?: Node[]
 }
 
-const FILE = path.resolve('data/bank/questions.json')
+const FILE = path.resolve('assets/bank/questions.json')
 const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'))
 const items: Q[] = Array.isArray(raw) ? raw : raw.items
 

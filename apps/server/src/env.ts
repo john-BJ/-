@@ -105,8 +105,11 @@ export const env = {
   reasonSelfCheck: str(process.env.REASON_SELF_CHECK, '1') !== '0',
 
   /* ---------------- 题库导入（BANK_* / ADMIN_*，见题库导入需求说明 §8.2） ---------------- */
-  /** 题库数据文件；默认 <DATA_DIR>/bank/questions.json */
-  bankFile: path.resolve(APP_ROOT, str(process.env.BANK_FILE, path.join(str(process.env.DATA_DIR, 'data'), 'bank', 'questions.json'))),
+  /**
+   * 题库数据文件；默认随代码入库的 assets/bank/questions.json（换机器不再退回演示题）。
+   * 部署仍可用 BANK_FILE 指向任意绝对路径；备份/导入/作业日志留在 <DATA_DIR>/bank/。
+   */
+  bankFile: path.resolve(APP_ROOT, str(process.env.BANK_FILE, path.join('assets', 'bank', 'questions.json'))),
   /** 导入前快照目录 */
   bankBackupDir: path.resolve(APP_ROOT, str(process.env.BANK_BACKUP_DIR, path.join(str(process.env.DATA_DIR, 'data'), 'bank', 'backups'))),
   /** 允许从服务器目录读取导入文件的目录（path 参数只接受该目录下） */

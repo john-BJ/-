@@ -4,7 +4,7 @@
  *
  * 用法：
  *   npx tsx scripts/bank-import.ts stats
- *   npx tsx scripts/bank-import.ts preview --file data/bank/questions.json [--mode update]
+ *   npx tsx scripts/bank-import.ts preview --file assets/bank/questions.json [--mode update]
  *   npx tsx scripts/bank-import.ts commit  --job imp_20261206_001 --mode update
  *   npx tsx scripts/bank-import.ts status  --job imp_20261206_001
  *   npx tsx scripts/bank-import.ts rollback --job imp_20261206_001
