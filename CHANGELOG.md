@@ -2,6 +2,45 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.4] - 2026-12-13
+
+按《PDF 归档与改进优先级 · AI 执行说明书》落地：**PDF 归档定为核心需求并排第一**，其余待改进项按性价比降序推进。
+
+### 新增：PDF 归档（S1）
+
+- **七项能力一次到位**：`apps/server/src/modules/pdf/{math,model,template,render}.ts` 与 `routes/pdf.ts`，
+  覆盖 `POST /api/pdf/single`、`POST /api/pdf/bundle`、`GET /api/pdf/:id`（下载）、`/meta`、`/retry`、`DELETE`（软删）。
+- **排版**：A4 归档 = 封面（学生/时间/题数/掌握态）+ 错因与掌握态统计 + 逐题卡片（原图缩略、学生步骤、首错步高亮、标准骨架、完整推导、标准答案、判定依据、讲解检验、复习记录）+ 免责声明。
+- **公式**：服务端把 LaTeX 转 **MathML**（`katex` 的 `output:'mathml'`），不依赖 KaTeX 字体文件，PDF 里公式不走样；`katex` 不可用时降级等宽原文。
+- **幂等**：`content_hash` 剔除 `generatedAt` 后计算，同题同数据再点一次复用同一 `pdf_id`，不重复渲染。
+- **降级**：找不到 Chrome/Edge 或渲染超时 → 产出可打印 HTML（`status=html_only`），不抛 500；界面明示"降级"。
+- **并发与配额**：同一学生生成请求串行化（避免多个 Chromium 进程）；每人每小时 `PDF_QUOTA_PER_HOUR`（默认 10）次。
+- **前端入口**：批改页「导出本页 PDF」、台账详情「导出 PDF」、台账勾选「合订 PDF（N 题）」/「按筛选导出 PDF」；设置页与 `meta.features.pdf_archive` 同步为已开放。
+- **下载鉴权**：前端用 `fetch` 取 blob 再触发下载（本站是 Bearer 身份，`<a href>` 会 401）。
+
+### 改进：六个止血项（S2，按性价比降序）
+
+| 项 | 状态 | 落地 |
+|---|---|---|
+| 非样本图去重 | ✅ | `routes/flow.ts` 去掉 `sampleId ?` 前置，同一张非样本图连传两次返回 `dedup_hit` |
+| 费曼首问跑偏 | ✅ | `renderTemplate` 支持"剩余字数预算"：先扣模板固定文案，再按权重分配槽位；`renderWithFallback` 用裁剪后的槽位校验。七类错因首问全部命中首选模板（公式误用/符号错误/跳步 回到 A3） |
+| 单测 + CI | ✅ | `tests/unit/pure-functions.test.ts` 7 条（对齐/相似度/双通道/模板），CI 增加单测、模板、符号集三步；用内置 `node:test`，**不引入 vitest**，lockfile 零变更 |
+| 复做的标准解按题存 | ✅ | 新增 `question_solutions` 表；定位命中题库时归档题级解答，复做优先按 `question_id` 取节点，换一次上传也判分一致 |
+| 首次批改接三档判题 | ✅ | `gradeConfirmed` 改为 async 并复用 `judgeNodes`：rule（比较符方向/字符串/SymPy）→ verify（按 `pass_criteria`）→ compare（无判据标 `no_rubric`）；主标签由判定来源推导（方向不符 → 符号错误，明确不等价 → 公式误用），`basis` 带 `judge_mode`；演示样本仍走人工标注、不调模型 |
+| 符号错误验证集 | ✅ | `assets/qa-symbol-set/cases.json` 8 题 + `test:symbols`：首错步与标签 **8/8** 命中 |
+
+### 测试
+
+- 新增 `scripts/qa-pdf.ts`（20 条）、`scripts/qa-templates.ts`（23 条）、`scripts/qa-symbol-set.ts`（8 条）、`tests/unit/pure-functions.test.ts`（7 条）。
+- 回归：`qa-fixes` 37/37、`qa-review` 全过、`e2e` 8 样本全过（功能开关断言随 `pdf_archive=true` 更新）、`qa-state` 随 qa-fixes 通过。
+
+### 与说明书的差异（有意为之）
+
+1. **不把 puppeteer-core 写进 `apps/server` 依赖**：改为动态 import（仓库已有，`qa-ui` 在用）。理由：CI 用 `--frozen-lockfile`，改依赖表必须同步锁文件；动态加载 + 降级已能满足"本地出真 PDF、缺浏览器出可打印 HTML"。
+2. **单测不用 vitest**：改用 Node 内置 `node:test` + `tsx --test`。理由：同一目标（纯函数回归 + CI 可跑），少一个依赖与一次锁文件变更。
+3. **符号验证集只收"方向型"错例**：丢负号、套错公式需要 SymPy 或 verify 档模型，离线环境结果不稳定，不放进 CI 断言；这 8 题由 rule 档确定性命中。
+4. **真机照片集（S3-2）本轮未做**：需要 20 张真实拍摄（含隐私），无法由代码生成；已在 README「已知限制」保留该缺口。
+
 ## [0.4.3] - 2026-12-12
 
 ### 重构

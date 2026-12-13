@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.4.3-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.4.4-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.4.3**（V0.4.2 全部能力 + 身份契约 IdentityProvider；rdfz 宿主集成已拆分至独立仓库）
+**当前版本：V0.4.4**（V0.4.3 全部能力 + PDF 归档；rdfz 宿主集成已拆分至独立仓库）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
@@ -58,12 +58,13 @@
 | 复制错题（A2） | 同题新作答 | 题干带出、只补步骤、沿用标准解；不新增台账卡片与复习计划 |
 | 数据导出（F2） | 带走自己的记录 | `GET /api/export`，只导本人数据，图片给短时签名地址 |
 | 用户协议（A3） | 版本化条款 | 正文在 `docs/legal/terms-v1.md`；登录/注册需勾选，版本升级后重新确认 |
+| ⑦ PDF 归档 | 单题导出 / 勾选合订 | 服务端渲染 A4 归档：封面 + 错因统计 + 逐题（原图、步骤、首错步、骨架、推导、讲解结论、复习记录）；公式转 MathML，不依赖 KaTeX 字体；同内容按 `content_hash` 复用，不重复渲染 |
 | ⑮ 台账 | 三态 + 七类错因筛选 | 已掌握 / 待加强 / 未判定；支持复习、检验、详情联动 |
 | 语音 | 录音转写 | `MediaRecorder` ≤60s → ASR → 回填可编辑文本 |
 | 账号 | 邮箱注册登录 | scrypt 加盐、JWT + refresh；所有查询按 `owner_id` 隔离 |
 | PWA | 应用外壳缓存 | Service Worker 只缓存静态外壳，`/api` 一律绕过 |
 
-**尚未实现**：⑦ PDF 归档、⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。对应入口在界面中置灰，不以静态页充数。
+**尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。同类题推荐入口在界面中置灰，不以静态页充数。
 
 ## v0.5 需求落地（本轮）
 
@@ -289,6 +290,13 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 | `MODEL_ASR` | `XingChenAGI/XingChenASR-V3.2-Ultra` | 语音转写 |
 | `MODEL_EXAM_POLICY` | `allow` | 真题仅作来源标记，允许调用模型（V0.4.1 起） |
 | `FEYNMAN_TEMPLATE_VERSION` | `feynman-tpl-2.0.0` | 与问句一起落库 |
+| `PDF_RENDERER` | `chrome` | `chrome`=本机 Chrome/Edge 出真 PDF；`html`=只产可打印 HTML |
+| `PDF_CHROME_PATH` | 空 | 显式指定浏览器可执行文件；空则按 Edge/Chrome 常见路径探测 |
+| `PDF_FONT_FAMILY` | 微软雅黑 / 苹方 / Noto | 归档正文字体族 |
+| `PDF_TIMEOUT_SEC` | `30` | 单次渲染超时 |
+| `PDF_MAX_ITEMS` | `50` | 单份合订最多题数 |
+| `PDF_QUOTA_PER_HOUR` | `10` | 每人每小时生成次数上限 |
+| `PDF_INCLUDE_IMAGES` | `1` | 是否内嵌学生原图缩略图（`0` 关闭） |
 | `BANK_FILE` | `assets/bank/questions.json` | 题库数据文件（随代码入库）；缺失时降级为内置演示题 |
 | `ADMIN_TOKEN` | 空 | 题库管理接口凭据；未配置时 `/api/admin/*` 返回 503 |
 | `TERMS_VERSION` | `v1` | 用户协议版本，升级后要求重新确认 |
@@ -337,6 +345,12 @@ pnpm run test:identity   # 身份契约（IdentityProvider，13 条断言）
 pnpm run test:review    # 复习到期与幂等（自启隔离实例）
 pnpm run test:full      # 8 条样本 ①→⑥ 全流程
 pnpm run test:bench     # 5000 条数据下的写入基准
+
+# V0.4.4 新增（均不需要模型密钥）
+pnpm run test:pdf       # PDF 归档：内容/合规/渲染/幂等/合订/越权/降级（20 条）
+pnpm run test:unit      # 纯函数单测：对齐、相似度、双通道合并、问句模板（7 条）
+pnpm run test:templates # 七类错因首问必须走首选模板且 ≤60 字（23 条）
+pnpm run test:symbols   # 8 道比较符写反的题：首错步与「符号错误」标签（8 条）
 pnpm run test:locate    # 题库满载后的定位命中（不依赖模型）
 pnpm run check:formulas # 全库公式可渲染性扫描
 pnpm run test:bank      # 题库导入验收（需服务端 + ADMIN_TOKEN）
@@ -359,7 +373,8 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 1. **OCR 精度**：DeepSeek-OCR 对上下标与 `lg/log` 易误读，且不返回 bbox；双通道互校会降级为"仅手写"。必须保留人工确认。详见 [OCR 替换验证](docs/ocr-replacement-verification.md)。
 2. **题库规模**：正式题库 937 题（讲义例题整理，`assets/bank/questions.json`，15 个专题、57 处题图，截至春季第 4 讲），经管理接口导入；另有 8 道内置演示题 `M-DEMO-001～008` 专门用于跑通闭环。
 3. **单档案**：暂不支持家长/学生多档案切换。
-4. **未实现**：⑦ PDF 归档、⑭ 整卷批量导入、双路检索互校、F1 跨端同步。
+4. **未实现**：⑭ 整卷批量导入、双路检索互校、F1 跨端同步、同类题推荐。
+4b. **PDF 依赖本机浏览器**：`PDF_RENDERER=chrome` 时需要 Chrome/Edge；找不到时降级为可打印 HTML（`status=html_only`），界面会明示。归档不含追问原文与模型密钥；同一份内容按 `content_hash` 复用，数据变了才会重新渲染。
 5. **F1 未落地的原因**：同步协议需要 `questions.row_version/updated_at` 作为下行变更源，而题库文件只有 `updated_at`、没有 `row_version`；设备远程登出需要可吊销的 refresh，当前是无状态 JWT。两者都会改动认证与题库模型，超出本轮「不改主逻辑」的边界。
 6. **连拍只取一张**：F3 的页内取景可连拍并选一张继续，多页批量提交要等 ⑭ 落地；未选中的帧只留在内存，不落库。
 7. **样本覆盖**：自动化验证基于合成图，真实拍照的倾斜、阴影、折痕尚未纳入回归。
@@ -375,6 +390,7 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 - [题库导入说明](docs/题库导入说明.md)：导入流程、字段映射、校验规则、回滚与验收记录
 - [OCR 通道超时排查](docs/ocr-channel-timeout-analysis.md)：PaddleOCR-VL 时延取证（历史）
 - [OCR 模型替换验证](docs/ocr-replacement-verification.md)：准确率、性能、风险
+- [V0.4.4 改进落实清单](docs/v0.4.4-改进落实清单.md)：PDF 归档与六项改进逐条对照（含与说明书的差异说明）
 - [变更记录](CHANGELOG.md)
 
 ## 贡献
