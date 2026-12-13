@@ -122,11 +122,64 @@ export function normalizeSlots(raw: Partial<TemplateSlots>): TemplateSlots {
   }
 }
 
-export function renderTemplate(id: string, slots: TemplateSlots): { text: string; templateId: string; missing: string[] } {
+function clipTo(s: string, max: number): string {
+  const chars = [...(s ?? '').replace(/\s+/g, ' ').trim()]
+  if (chars.length <= max) return chars.join('')
+  return chars.slice(0, Math.max(1, max - 1)).join('') + '…'
+}
+
+const SLOT_WEIGHT = (index: number, count: number): number => {
+  if (count <= 1) return 1
+  if (count === 2) return index === 0 ? 0.5 : 0.5
+  return index === 0 ? 0.4 : index === 1 ? 0.3 : 0.3
+}
+
+/**
+ * 渲染问句，并按「剩余字数」给槽位分配预算。
+ *
+ * 之前是每个槽位各自定死上限（goal 22 / action 18 / formula 26），三者相加必然超过 60 字，
+ * 于是 A3 这类三槽模板一律校验失败、被静默降级到 A1 —— 公式误用被问成「你按什么错误想法做的」。
+ * 这里改成：先扣模板固定文案，再把剩余预算按权重分配（不足时按比例收缩）。
+ */
+export function renderTemplate(
+  id: string,
+  slots: TemplateSlots,
+  budget = MAX_QUESTION_CHARS,
+): { text: string; templateId: string; missing: string[]; used: TemplateSlots } {
   const tpl = TEMPLATE_MAP.get(id) ?? TEMPLATE_MAP.get('T0_FALLBACK')!
   const missing = tpl.requires.filter((k) => !slots[k])
-  const text = tpl.body.replace(/\{(\w+)\}/g, (_, k: keyof TemplateSlots) => (slots[k] ?? '').toString())
-  return { text, templateId: tpl.id, missing }
+
+  const order: (keyof TemplateSlots)[] = []
+  for (const match of tpl.body.matchAll(/\{(\w+)\}/g)) {
+    const key = match[1] as keyof TemplateSlots
+    if (!order.includes(key)) order.push(key)
+  }
+
+  const fixed = [...tpl.body.replace(/\{(\w+)\}/g, '')].length
+  const available = Math.max(0, budget - fixed)
+  const natural = order.map((k) => [...String(slots[k] ?? '')].length)
+  const total = natural.reduce((a, b) => a + b, 0)
+
+  const used: TemplateSlots = { ...slots }
+  if (total > available) {
+    const targets = order.map((_, i) => Math.floor(available * SLOT_WEIGHT(i, order.length)))
+    // 短槽位用不完的份额，二次分配给还超额的槽位，避免预算浪费
+    let spare = targets.reduce((sum, t, i) => sum + Math.max(0, t - natural[i]), 0)
+    order.forEach((_, i) => {
+      if (spare > 0) {
+        const need = Math.max(0, natural[i] - targets[i])
+        const take = Math.min(spare, need)
+        targets[i] += take
+        spare -= take
+      }
+    })
+    order.forEach((k, i) => {
+      used[k] = clipTo(String(slots[k] ?? ''), Math.max(2, targets[i])) as TemplateSlots[typeof k]
+    })
+  }
+
+  const text = tpl.body.replace(/\{(\w+)\}/g, (_, k: keyof TemplateSlots) => (used[k] ?? '').toString())
+  return { text, templateId: tpl.id, missing, used }
 }
 
 export interface ValidationResult {
@@ -163,7 +216,7 @@ export function renderWithFallback(
       reasons.push(`${id} 缺槽位 ${r.missing.join(',')}`)
       continue
     }
-    const v = validateQuestion(r.text, slots)
+    const v = validateQuestion(r.text, r.used)
     if (v.ok) return { text: r.text, templateId: r.templateId, degraded: reasons.length > 0, reasons }
     reasons.push(`${id} 校验失败：${v.reasons.join('；')}`)
   }

@@ -9,6 +9,7 @@ import type {
 } from '../types'
 import type { CallTrace } from '../gateway'
 import { alignSteps } from './align'
+import { judgeNodes, type NodeJudgementV4 } from '../modules/judge'
 
 const PASS_SCORE = 0.62
 
@@ -69,6 +70,8 @@ export interface GradeInput {
   oracle?: OracleLike[] | null
   /** 识别阶段的原始步骤，用于判断学生是否改动过某一步 */
   origSteps?: { idx: number; text: string; latex: string | null }[]
+  /** 题干：verify 档按判据核验时需要（可空，空则只走 rule/compare） */
+  stem?: string
 }
 
 interface Judgement {
@@ -78,6 +81,7 @@ interface Judgement {
   evidence: string
   score: number
   byOracle: boolean
+  judgeMode?: string
 }
 
 const VERDICT_TEXT: Record<string, string> = {
@@ -86,6 +90,7 @@ const VERDICT_TEXT: Record<string, string> = {
   wrong: '有误',
   missing: '缺失',
   unjudged: '未判',
+  no_rubric: '无法判定（缺判据）',
 }
 
 /**
@@ -101,7 +106,7 @@ const VERDICT_TEXT: Record<string, string> = {
  * - 首错步之后的错误进 secondary_errors，单独标记，不计入主错点统计；
  * - 证据不足时降低 confidence 并在 basis 里写明依据。
  */
-export function gradeConfirmed(input: GradeInput): GradeResult {
+export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
   const { confirmed, nodes, answer, method } = input
   const steps = confirmed.steps.filter((s) => s.included)
   const skeleton = nodes.slice(0, 7).map((n, i) => ({
@@ -155,6 +160,22 @@ export function gradeConfirmed(input: GradeInput): GradeResult {
     return orig.text === cur.text && (orig.latex ?? '') === (cur.latex ?? '')
   }
 
+  /**
+   * 三档判题（judgeNodes）：rule=比较符方向/字符串/SymPy 等价，verify=按 pass_criteria 核验，
+   * compare=无判据只标 no_rubric。演示样本整题都有标注时不调用模型，保持样本回归快且免费。
+   */
+  const oracleCovered = (node: SolutionNode) => {
+    const o = oracleByNode.get(node.node_id)
+    return Boolean(o && isUnchanged(o.step))
+  }
+  let judged = new Map<string, NodeJudgementV4>()
+  if (!nodes.every(oracleCovered)) {
+    const res = await judgeNodes(nodes, steps, { stem: input.stem, trace: input.trace })
+    judged = new Map(res.node_judgement.map((j) => [j.node_id, j]))
+  }
+  const scoreOfVerdict = (v: NodeJudgementV4['verdict']): number =>
+    v === 'correct' ? 0.9 : v === 'partial' ? 0.55 : v === 'no_rubric' ? 0.45 : v === 'missing' ? 0 : 0.2
+
   const judgements: Judgement[] = nodes.map((node, i) => {
     const oracle = oracleByNode.get(node.node_id)
     if (oracle && isUnchanged(oracle.step)) {
@@ -170,7 +191,20 @@ export function gradeConfirmed(input: GradeInput): GradeResult {
       }
     }
 
+    const jr = judged.get(node.node_id)
     const si = al.nodeToStep[i]
+    if (jr) {
+      const stepIdx = jr.verdict === 'missing' || si == null ? null : steps[si].idx
+      return {
+        node,
+        verdict: jr.verdict,
+        stepIdx,
+        evidence: `${jr.evidence}${jr.judge_mode ? `（${jr.judge_mode} 档）` : ''}`,
+        score: scoreOfVerdict(jr.verdict),
+        byOracle: false,
+        judgeMode: jr.judge_mode,
+      }
+    }
     if (si == null) {
       return {
         node,
@@ -270,7 +304,14 @@ export function gradeConfirmed(input: GradeInput): GradeResult {
     }
 
     const studentStep = steps.find((s) => s.idx === atStep) ?? null
-    const label = (badNode.common_errors[0] ?? '跳步') as ErrorLabel
+    // 主标签由「判定来源」推导，而不是盲取节点的第一个可能错因：
+    // 比较符方向不一致 → 符号错误；公式明确不等价 → 公式误用；其余才回退到节点标注。
+    const evidenceText = bad.evidence ?? ''
+    const label = (evidenceText.includes('比较符号方向')
+      ? '符号错误'
+      : evidenceText.includes('公式与标准解不等价')
+        ? '公式误用'
+        : badNode.common_errors[0] ?? '跳步') as ErrorLabel
 
     error_localization = {
       first_error_step: atStep,
@@ -285,10 +326,8 @@ export function gradeConfirmed(input: GradeInput): GradeResult {
         bad.byOracle
           ? `节点「${badNode.goal}」在演示样本中被标注为「${VERDICT_TEXT[bad.verdict]}」，依据为逐节点比对`
           : bad.stepIdx == null
-            ? `节点「${badNode.goal}」在学生的 ${steps.length} 个步骤中没有对应写法`
-            : `第 ${bad.stepIdx} 步与节点「${badNode.goal}」的写法相似度 ${(bad.score * 100).toFixed(
-                0,
-              )}%，低于通过阈值 ${(PASS_SCORE * 100).toFixed(0)}%`,
+            ? `节点「${badNode.goal}」在学生的 ${steps.length} 个步骤中没有对应写法（${bad.judgeMode ?? 'rule'} 档）`
+            : `${bad.evidence}${bad.judgeMode ? `（${bad.judgeMode} 档判定）` : ''}`,
       followup_seeds: [
         `「${badNode.goal}」这一步为什么必须做？不做会怎样？`,
         `你这一步与标准写法的差别在哪？`,

@@ -5,6 +5,7 @@ import { ApiError, err } from '../lib/errors'
 import { judgeNodes } from '../modules/judge'
 import { newId, nowIso } from '../lib/util'
 import type { CallTrace } from '../gateway'
+import type { SolutionNode } from '../types'
 
 const INTERVALS = [1, 2, 4, 7, 15, 30]
 
@@ -65,7 +66,14 @@ export default async function reviewRoutes(app: FastifyInstance) {
       const origin = repo.getConfirmation(g.confirm_id)
       if (origin) loc = repo.getLocate(origin.confirm_id)
     }
-    const nodes = loc?.standard_solution?.nodes ?? []
+    // 题级标准解兜底：同一道题即便换了一次上传，也复用同一套节点，保证判分标准一致
+    const questionId = g.result.provenance.question_id
+    const questionSolution =
+      !loc?.standard_solution?.nodes?.length && questionId ? repo.getQuestionSolution(questionId) : undefined
+    const nodes: SolutionNode[] = loc?.standard_solution?.nodes?.length
+      ? loc.standard_solution.nodes
+      : ((questionSolution?.nodes as SolutionNode[] | undefined) ?? [])
+    const judgeStem = loc?.stem ?? questionSolution?.stem ?? undefined
     if (!nodes.length) throw err.badRequest('该题没有标准解节点，无法分步判题', 'NO_NODES')
 
     const schedule = repo.getSchedule(grade_task_id)
@@ -85,7 +93,7 @@ export default async function reviewRoutes(app: FastifyInstance) {
 
     const steps = sol.steps.filter((s) => s.included)
     const trace: CallTrace[] = []
-    const judged = await judgeNodes(nodes, steps, { stem: loc?.stem ?? undefined, trace })
+    const judged = await judgeNodes(nodes, steps, { stem: judgeStem, trace })
 
     const passed = judged.overall === 'correct'
     repo.insertAttempt({

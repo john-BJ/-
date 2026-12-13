@@ -92,9 +92,10 @@ export default async function flowRoutes(app: FastifyInstance) {
 
     const sha256 = crypto.createHash('sha256').update(buf).digest('hex')
 
-    // 去重：同 owner、同样本归属下，精确哈希或感知哈希汉明距离 ≤5（阈值可配，文档未锁定数值）
-    // 未绑定样本的图片不参与去重，避免把演示样本误判为已有记录
-    const dup = sampleId ? repo.findDuplicate(user.user_id, sha256, phash, sampleId) : undefined
+    // 去重：同 owner、同样本归属（未绑定样本即「无样本」这一组）下，
+    // 精确哈希命中，或感知哈希汉明距离 ≤5 视为同一张图。
+    // 这里不再以「是否绑定样本」为前提：否则同一张非样本图连传两次会生成两条记录。
+    const dup = repo.findDuplicate(user.user_id, sha256, phash, sampleId)
     if (dup) {
       return {
         image_id: dup.image_id,
@@ -456,7 +457,7 @@ export default async function flowRoutes(app: FastifyInstance) {
     const task = startTask('grade', user.user_id, async (ctx) => {
       const rec = repo.getRecognition(sol.task_id)
       ctx.setStage('读取确认结果', 25)
-      const result: GradeResult = gradeConfirmed({
+      const result: GradeResult = await gradeConfirmed({
         confirmed: sol,
         grade_task_id: ctx.task_id,
         nodes: standard.nodes,

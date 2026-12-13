@@ -145,7 +145,7 @@ export default async function recordRoutes(app: FastifyInstance) {
     }
 
     const task_id = newId('gr')
-    const result = gradeConfirmed({
+    const result = await gradeConfirmed({
       confirmed: fake,
       grade_task_id: task_id,
       nodes: std.nodes,
@@ -157,6 +157,7 @@ export default async function recordRoutes(app: FastifyInstance) {
       trace: [],
       oracle: null,
       origSteps: undefined,
+      stem: copy.stem,
     })
 
     // 同一题的新作答：写入批改记录（source=copy，台账列表不计卡片），并回填复制记录

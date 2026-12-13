@@ -29,5 +29,14 @@ jobs:
       - name: 构建（前端 + 独立后台）
         run: pnpm run build
 
+      - name: 单元测试（纯函数）
+        run: pnpm run test:unit
+
+      - name: 费曼模板（七类错因首问）
+        run: pnpm run test:templates
+
+      - name: 符号方向验证集
+        run: pnpm run test:symbols
+
       - name: 密钥扫描
         run: pnpm run check:secrets

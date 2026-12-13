@@ -163,6 +163,17 @@ export interface ReviewStateRec {
   updated_at: string
 }
 
+/** 题级标准解（按 question_id 归并，保证同一道题每次判分标准一致） */
+export interface QuestionSolutionRec {
+  question_id: string
+  stem: string
+  method: string
+  answer: string
+  nodes: unknown[]
+  derivation: { text: string; latex: string | null }[]
+  updated_at: string
+}
+
 export interface PdfRecordRec {
   pdf_id: string
   owner_id: string
@@ -337,6 +348,7 @@ class Repo {
       feynman_rounds: [],
       review_states: [],
       pdf_records: [],
+      question_solutions: [],
       batches: [],
       batch_candidates: [],
       user_questions: [],
@@ -1016,6 +1028,18 @@ class Repo {
 
   /* ============================== V4：PDF ============================== */
 
+  /** 题级标准解：同一 question_id 的解答只存一份，复做/再次上传都复用它 */
+  upsertQuestionSolution(rec: QuestionSolutionRec) {
+    this.tx(() => {
+      const list = this.data.question_solutions
+      const i = list.findIndex((r: QuestionSolutionRec) => r.question_id === rec.question_id)
+      if (i >= 0) list[i] = { ...rec }
+      else list.push({ ...rec })
+    })
+  }
+  getQuestionSolution(questionId: string): QuestionSolutionRec | undefined {
+    return this.byId(this.data.question_solutions, 'question_id', questionId)
+  }
   insertPdf(rec: PdfRecordRec) {
     this.tx(() => {
       const i = this.data.pdf_records.findIndex((r: PdfRecordRec) => r.pdf_id === rec.pdf_id)

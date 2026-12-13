@@ -136,6 +136,23 @@ function bankHit(
   matchedBy: 'exact' | 'fingerprint',
   dual: LocateResult['meta']['dual_retrieval'],
 ): LocateResult {
+  // 题级标准解归档：同一道题（question_id）只保留一套节点，供复做/再次上传复用
+  if (q.question_id && q.standard_solution) {
+    try {
+      repo.upsertQuestionSolution({
+        question_id: q.question_id,
+        stem: q.stem,
+        method: q.standard_solution.method,
+        answer: q.standard_solution.answer,
+        nodes: q.standard_solution.nodes,
+        derivation: q.full_derivation ?? [],
+        updated_at: new Date().toISOString(),
+      })
+    } catch {
+      /* 归档失败不影响本次定位 */
+    }
+  }
+
   return {
     hit: true,
     question_id: q.question_id,
