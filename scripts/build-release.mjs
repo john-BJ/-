@@ -1,75 +1,58 @@
-/**
- * 一次构建产出：
- *   apps/web/dist       前端静态产物（Vite）
- *   build/server/       独立后台包（dist/ + package.json + public/）
- * 独立包只含运行时依赖，可在源码树外用 node 启动。
- */
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const out = path.join(root, 'build', 'server')
-
-function copyDir(from, to) {
-  if (!fs.existsSync(from)) throw new Error(`缺少目录：${from}`)
-  fs.mkdirSync(to, { recursive: true })
-  for (const name of fs.readdirSync(from)) {
-    const src = path.join(from, name)
-    const dst = path.join(to, name)
-    if (fs.statSync(src).isDirectory()) copyDir(src, dst)
-    else fs.copyFileSync(src, dst)
+const out = path.join(root, 'build/server')
+const staging = path.join(root, 'build/runtime-deps')
+const web = path.join(root, 'apps/web/dist')
+const inside = (base, target) => target === base || target.startsWith(base + path.sep)
+const copy = (from, to) => {
+  fs.mkdirSync(path.dirname(to), { recursive: true })
+  fs.cpSync(from, to, { recursive: true, dereference: false, verbatimSymlinks: true })
+}
+// 不跟随链接遍历；pnpm 的包间依赖可以构成环。
+function visitLinks(directory, visit) {
+  for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
+    const file = path.join(directory, item.name)
+    if (item.isSymbolicLink()) visit(file)
+    else if (item.isDirectory()) visitLinks(file, visit)
   }
 }
-
-function run(cmd) {
-  console.log(`\n$ ${cmd}`)
-  execSync(cmd, { cwd: root, stdio: 'inherit' })
+function normalizeDeploymentLinks(directory) {
+  visitLinks(directory, (file) => {
+    const target = path.resolve(path.dirname(file), fs.readlinkSync(file))
+    if (!inside(directory, target)) throw new Error('部署依赖链接越出独立目录：' + path.relative(directory, file))
+    if (!inside(directory, fs.realpathSync(file))) throw new Error('部署依赖最终目标越出独立目录：' + path.relative(directory, file))
+    const relative = path.relative(path.dirname(file), target) || '.'
+    fs.unlinkSync(file)
+    fs.symlinkSync(relative, file)
+  })
 }
-
-console.log('== 清理 build/server ==')
-fs.rmSync(out, { recursive: true, force: true })
-fs.mkdirSync(out, { recursive: true })
-
-run('pnpm --filter @cuoti/web build')
-run('pnpm --filter @cuoti/server build')
-
-console.log('\n== 组装独立后台包 ==')
-const srcPkg = JSON.parse(fs.readFileSync(path.join(root, 'apps/server/package.json'), 'utf8'))
-const releasePkg = {
-  name: 'cuoti-server',
-  version: srcPkg.version,
-  private: true,
-  type: 'module',
-  main: 'dist/index.js',
-  scripts: { start: 'node dist/index.js' },
-  dependencies: srcPkg.dependencies,
-  engines: { node: '>=20.0.0' },
+function validateReleaseLinks(directory) {
+  visitLinks(directory, (file) => {
+    const text = fs.readlinkSync(file)
+    if (path.isAbsolute(text)) throw new Error('发布包含绝对符号链接：' + path.relative(directory, file))
+    const target = path.resolve(path.dirname(file), text)
+    if (!inside(directory, target) || !inside(directory, fs.realpathSync(file))) {
+      throw new Error('发布包链接越界：' + path.relative(directory, file))
+    }
+  })
 }
-fs.writeFileSync(path.join(out, 'package.json'), JSON.stringify(releasePkg, null, 2) + '\n')
-
-copyDir(path.join(root, 'apps/web/dist'), path.join(out, 'public'))
-copyDir(path.join(root, 'apps/server/public/samples'), path.join(out, 'public/samples'))
-
-// 用户协议正文随包发布：编译态 APP_ROOT=build/server，协议默认读 <APP_ROOT>/docs/legal
-if (fs.existsSync(path.join(root, 'docs/legal'))) {
-  copyDir(path.join(root, 'docs/legal'), path.join(out, 'docs/legal'))
-} else {
-  console.warn('⚠ docs/legal 不存在：独立包将缺少用户协议，登录页会提示 TERMS_NOT_DEPLOYED')
-}
-
-const distIndex = path.join(out, 'dist/index.js')
-if (!fs.existsSync(distIndex)) throw new Error('后台编译产物缺失：build/server/dist/index.js')
-
-const files = []
-const walk = (d) => {
-  for (const n of fs.readdirSync(d)) {
-    const p = path.join(d, n)
-    if (fs.statSync(p).isDirectory()) walk(p)
-    else files.push(p)
-  }
-}
-walk(out)
-console.log(`\n✓ build/server 就绪：${files.length} 个文件`)
-console.log('  启动：cd build/server && pnpm install --prod && node dist/index.js')
+if (!fs.existsSync(path.join(out, 'dist/index.js'))) throw new Error('服务端编译产物缺失')
+if (!fs.existsSync(path.join(web, 'index.html'))) throw new Error('前端构建产物缺失')
+fs.rmSync(staging, { recursive: true, force: true })
+execFileSync('pnpm', ['--offline', '--filter', '@cuoti/server', 'deploy', '--prod', staging], { cwd: root, stdio: 'inherit' })
+normalizeDeploymentLinks(staging)
+fs.rmSync(path.join(out, 'node_modules'), { recursive: true, force: true })
+copy(path.join(staging, 'node_modules'), path.join(out, 'node_modules'))
+copy(path.join(root, 'apps/server/package.json'), path.join(out, 'package.json'))
+copy(path.join(root, 'rdfz-runtime/server.cjs'), path.join(out, 'runtime.cjs'))
+copy(path.join(root, 'assets/bank'), path.join(out, 'assets/bank'))
+copy(path.join(root, 'docs/legal'), path.join(out, 'docs/legal'))
+copy(path.join(root, 'apps/server/public/samples'), path.join(out, 'public/samples'))
+copy(path.join(root, 'apps/server/public/samples'), path.join(web, 'samples'))
+fs.writeFileSync(path.join(out, 'entry.mjs'), "import './dist/index.js'\n")
+fs.rmSync(staging, { recursive: true, force: true })
+validateReleaseLinks(out)

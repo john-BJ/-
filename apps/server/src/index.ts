@@ -1,166 +1,161 @@
+import { fork, type ChildProcess } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import Fastify from 'fastify'
-import cors from '@fastify/cors'
-import multipart from '@fastify/multipart'
-import fastifyStatic from '@fastify/static'
-import { APP_ROOT, PUBLIC_SAMPLE_DIR, SERVER_ROOT, effectiveMode, env, ensureDirs } from './env'
-import { logger } from './lib/logger'
-import { ApiError } from './lib/errors'
-import { repo } from './store/db'
-import authRoutes from './routes/auth'
-import metaRoutes from './routes/meta'
-import flowRoutes from './routes/flow'
-import recordRoutes from './routes/records'
-import modelRoutes from './routes/models'
-import reviewRoutes from './routes/review'
-import feynmanRoutes from './routes/feynman'
-import ledgerRoutes from './routes/ledger'
-import asrRoutes from './routes/asr'
-import adminBankRoutes from './routes/admin-bank'
-import legalRoutes from './routes/legal'
-import exportRoutes from './routes/export'
-import pdfRoutes from './routes/pdf'
+import type { LessonContext, ModelInput, RuntimeServices } from './host-context'
 
-ensureDirs()
-repo.seedDemoUser()
-
-const BP = env.basePath === '/' ? '' : env.basePath
-const app = Fastify({
-  logger,
-  bodyLimit: 16 * 1024 * 1024,
-  disableRequestLogging: true,
-})
-
-const corsOrigins = String(process.env.CORS_ORIGINS ?? '')
-  .split(',')
-  .map((v) => v.trim())
-  .filter(Boolean)
-await app.register(cors, { origin: corsOrigins.length ? corsOrigins : false, credentials: false })
-
-app.addHook('onSend', async (req, reply, payload) => {
-  reply.header('X-Content-Type-Options', 'nosniff')
-  reply.header('X-Frame-Options', 'DENY')
-  reply.header('Referrer-Policy', 'no-referrer')
-  reply.header(
-    'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
-  )
-  if (String(req.headers['x-forwarded-proto'] ?? '') === 'https') {
-    reply.header('Strict-Transport-Security', 'max-age=31536000')
-  }
-  return payload
-})
-await app.register(multipart, { limits: { fileSize: env.bankMaxImportMb * 1024 * 1024, files: 1 } })
-
-// 演示样本图片（公开资源，不含用户数据）
-await app.register(fastifyStatic, {
-  root: PUBLIC_SAMPLE_DIR,
-  prefix: BP + '/samples/',
-  decorateReply: false,
-  cacheControl: true,
-  maxAge: '1h',
-})
-
-// 题库题图（BANK_FIGURES_DIR，导入题库的 figures[].url 指向 /figures/<file>）
-const bankFiguresDir = env.bankFiguresDir
-if (fs.existsSync(bankFiguresDir)) {
-  await app.register(fastifyStatic, {
-    root: bankFiguresDir,
-    prefix: BP + '/figures/',
-    decorateReply: false,
-    cacheControl: true,
-    maxAge: '7d',
-  })
-} else {
-  logger.warn({ dir: bankFiguresDir }, '题库题图目录不存在，/figures 未挂载')
+process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex')
+process.env.PROVIDER_MODE = 'live'
+process.env.BASE_PATH = '/'
+const require = createRequire(import.meta.url)
+interface Dispatch {
+  request: Request
+  context: LessonContext
+  pathSegments: string[]
+  runtimeServices: RuntimeServices
 }
-
-// 构建后的前端（npm run build 之后可直接用 BFF 单进程跑通）
-const standaloneWeb = path.join(SERVER_ROOT, 'public')
-const webDist = fs.existsSync(path.join(standaloneWeb, 'index.html')) ? standaloneWeb : path.join(APP_ROOT, 'apps/web/dist')
-if (fs.existsSync(webDist)) {
-  await app.register(fastifyStatic, {
-    root: webDist,
-    prefix: BP + '/',
-    decorateReply: false,
-  })
-  app.setNotFoundHandler((req, reply) => {
-    const pathname = (req.url.split('?')[0] || '/').replace(/\/+$/, '') || '/'
-    const notFound = () => reply.code(404).send({ error: { code: 'NOT_FOUND', message: '资源不存在' } })
-    if (req.url.startsWith(BP + '/api') || req.url.startsWith(BP + '/samples')) {
-      reply.code(404).send({ error: { code: 'NOT_FOUND', message: '接口不存在' } })
-      return
-    }
-    // 带扩展名的静态资源缺失 → 404，不能回 index.html（BUG-23）
-    if (/\.[a-z0-9]{2,5}$/i.test(pathname)) {
-      notFound()
-      return
-    }
-    // hash 路由下应用只有基址根入口，其它路径一律 404
-    const rel = BP && pathname.startsWith(BP) ? pathname.slice(BP.length) || '/' : pathname
-    if (rel !== '/') {
-      notFound()
-      return
-    }
-    reply.type('text/html').send(fs.createReadStream(path.join(webDist, 'index.html')))
-  })
+const { startLessonApplication }: { startLessonApplication(handler: (input: Dispatch) => Promise<Response>): void } = require('../runtime.cjs')
+const publicAppPromise = (async () => {
+  const [{ default: Fastify }, { default: meta }, { default: legal }] = await Promise.all([
+    import('fastify'), import('./routes/meta'), import('./routes/legal'),
+  ])
+  const app = Fastify()
+  await app.register(meta)
+  await app.register(legal)
+  await app.ready()
+  return app
+})()
+interface ReplyMessage { type: 'response'; id: string; status: number; headers: Record<string, string>; body: string }
+interface ModelMessage { type: 'model'; id: string; callId: string; input: Omit<ModelInput, 'signal'> }
+interface Pending {
+  resolve(value: ReplyMessage): void
+  reject(error: Error): void
+  services: RuntimeServices
+  signal: AbortSignal
+  abort(): void
 }
+interface WorkerState { child: ChildProcess; pending: Map<string, Pending>; ready: Promise<void> }
+const workers = new Map<string, Promise<WorkerState>>()
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'private, no-store' } })
+const errorResponse = (status: number, code: string, message: string) => json({ error: { code, message } }, status)
 
-app.setErrorHandler((error, _req, reply) => {
-  if (error instanceof ApiError) {
-    if (error.retryAfter) reply.header('Retry-After', String(error.retryAfter))
-    reply.code(error.status).send({
-      error: { code: error.code, message: error.message, hint: error.hint ?? null },
+async function scopeWorker(root: string): Promise<WorkerState> {
+  const existing = workers.get(root)
+  if (existing) return existing
+  const creating = (async () => {
+    const bankDir = path.join(root, 'rdfz-bank')
+    fs.mkdirSync(bankDir, { recursive: true })
+    const bankFile = path.join(bankDir, 'questions.json')
+    try {
+      fs.copyFileSync(fileURLToPath(new URL('../assets/bank/questions.json', import.meta.url)), bankFile, fs.constants.COPYFILE_EXCL)
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error
+    }
+    const child = fork(fileURLToPath(new URL('./worker.js', import.meta.url)), [], {
+      env: {
+        ...process.env,
+        DATA_DIR: root,
+        JWT_SECRET: crypto.randomBytes(48).toString('hex'),
+        BASE_PATH: '/',
+        PROVIDER_MODE: 'live',
+        BANK_FILE: bankFile,
+        BANK_BACKUP_DIR: path.join(bankDir, 'backups'),
+        BANK_IMPORT_DIR: path.join(bankDir, 'inbox'),
+        BANK_JOB_DIR: bankDir,
+        BANK_FIGURES_DIR: path.join(bankDir, 'figures'),
+      },
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     })
-    return
-  }
-  if ((error as any).statusCode === 413) {
-    reply.code(413).send({ error: { code: 'FILE_TOO_LARGE', message: '图片超过 12MB 限制' } })
-    return
-  }
-  logger.error({ err: error }, 'unhandled error')
-  reply.code(500).send({ error: { code: 'INTERNAL', message: '服务内部错误，请重试' } })
-})
-
-await app.register(authRoutes, { prefix: BP })
-await app.register(metaRoutes, { prefix: BP })
-await app.register(flowRoutes, { prefix: BP })
-await app.register(recordRoutes, { prefix: BP })
-await app.register(modelRoutes, { prefix: BP })
-await app.register(reviewRoutes, { prefix: BP })
-await app.register(feynmanRoutes, { prefix: BP })
-await app.register(ledgerRoutes, { prefix: BP })
-await app.register(asrRoutes, { prefix: BP })
-await app.register(adminBankRoutes, { prefix: BP })
-await app.register(legalRoutes, { prefix: BP })
-await app.register(exportRoutes, { prefix: BP })
-await app.register(pdfRoutes, { prefix: BP })
-
-app.get(BP + '/api/health', async () => ({
-  ok: true,
-  mode: effectiveMode,
-  storage: 'json',
-  users: repo.countUsers(),
-  time: new Date().toISOString(),
-}))
-
-app
-  .listen({ port: env.port, host: env.host })
-  .then(() => {
-    logger.info(
-      { port: env.port, mode: effectiveMode, data: env.dataDir },
-      '错题本 MVP BFF 已启动',
-    )
-  })
-  .catch((e) => {
-    logger.error({ err: e }, '启动失败')
-    process.exit(1)
-  })
-
-for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(sig, () => {
-    repo.close()
-    app.close().finally(() => process.exit(0))
-  })
+    const pending = new Map<string, Pending>()
+    let readyResolve!: () => void
+    let readyReject!: (error: Error) => void
+    const ready = new Promise<void>((resolve, reject) => { readyResolve = resolve; readyReject = reject })
+    const state: WorkerState = { child, pending, ready }
+    child.on('message', (message: ReplyMessage | ModelMessage | { type: 'ready' }) => {
+      if (message.type === 'ready') { readyResolve(); return }
+      const request = pending.get(message.id)
+      if (message.type === 'response') {
+        if (request) { pending.delete(message.id); request.signal.removeEventListener('abort', request.abort); request.resolve(message) }
+        return
+      }
+      if (message.type === 'model') {
+        if (!request || request.signal.aborted) {
+          child.send({ type: 'model-result', callId: message.callId, error: 'application_request_cancelled' })
+          return
+        }
+        void request.services.chatCompletion({ ...message.input, signal: request.signal }).then(
+          (value) => { if (child.connected) child.send({ type: 'model-result', callId: message.callId, value }) },
+          (error: unknown) => { if (child.connected) child.send({ type: 'model-result', callId: message.callId, error: error instanceof Error ? error.message : String(error) }) },
+        )
+      }
+    })
+    const failed = (error: Error) => {
+      readyReject(error)
+      workers.delete(root)
+      for (const request of pending.values()) {
+        request.signal.removeEventListener('abort', request.abort)
+        request.reject(error)
+      }
+      pending.clear()
+    }
+    child.on('error', failed)
+    child.on('exit', () => failed(new Error('业务进程已退出，请重试')))
+    await ready
+    return state
+  })()
+  workers.set(root, creating)
+  creating.catch(() => { if (workers.get(root) === creating) workers.delete(root) })
+  return creating
 }
+
+startLessonApplication(async ({ request, context, runtimeServices, pathSegments }) => {
+  const apiPath = '/' + pathSegments.join('/')
+  const url = new URL(request.url)
+  if (request.method === 'GET' && apiPath === '/api/health') return json({ ok: true })
+  const publicPath = apiPath === '/api/meta' || apiPath.startsWith('/api/bank/') || apiPath === '/api/legal/terms'
+  if (!context.student && !context.teacher) {
+    if (request.method === 'GET' && publicPath) {
+      const app = await publicAppPromise
+      const result = await app.inject({ method: 'GET', url: apiPath + url.search })
+      return new Response(new Uint8Array(result.rawPayload), { status: result.statusCode, headers: { 'content-type': String(result.headers['content-type'] || 'application/json'), 'cache-control': 'private, no-store' } })
+    }
+    return errorResponse(401, 'UNAUTHORIZED', '请先点击学生登录，再继续本次操作')
+  }
+  if (!context.dataScope?.dataRoot) return errorResponse(409, 'DATA_SCOPE_REQUIRED', '请在平台选定课件使用班级')
+  if (apiPath.startsWith('/api/admin/') && !context.teacher) return errorResponse(403, 'FORBIDDEN', '需要平台教师身份')
+  if (apiPath === '/api/auth/login' || apiPath === '/api/auth/register' || apiPath === '/api/auth/refresh' || apiPath === '/api/auth/logout') {
+    return errorResponse(405, 'HOST_IDENTITY_REQUIRED', '请通过平台身份选择框登录、切换或退出')
+  }
+  try {
+    const state = await scopeWorker(context.dataScope.dataRoot)
+    request.signal.throwIfAborted()
+    const body = ['GET', 'HEAD'].includes(request.method) ? '' : Buffer.from(await request.arrayBuffer()).toString('base64')
+    const id = crypto.randomUUID()
+    const result = await new Promise<ReplyMessage>((resolve, reject) => {
+      const abort = () => {
+        state.pending.delete(id)
+        if (state.child.connected) state.child.send({ type: 'cancel', id })
+        reject(new Error('application_request_cancelled'))
+      }
+      state.pending.set(id, { resolve, reject, services: runtimeServices, signal: request.signal, abort })
+      request.signal.addEventListener('abort', abort, { once: true })
+      if (request.signal.aborted) { abort(); return }
+      state.child.send({ type: 'request', id, context, method: request.method, url: apiPath + url.search, headers: Object.fromEntries(request.headers), body }, (error) => {
+        if (error) { state.pending.delete(id); request.signal.removeEventListener('abort', abort); reject(error) }
+      })
+    })
+    const headers = new Headers(result.headers)
+    headers.delete('content-length')
+    headers.delete('x-frame-options')
+    headers.set('cache-control', 'private, no-store')
+    return new Response(request.method === 'HEAD' || result.status === 204 || result.status === 304 ? null : new Uint8Array(Buffer.from(result.body, 'base64')), { status: result.status, headers })
+  } catch (error) {
+    console.error('lesson request failed', error instanceof Error ? error.message : 'unknown')
+    return errorResponse(503, 'APPLICATION_UNAVAILABLE', '本次处理未完成，请稍后重试')
+  }
+})
+process.on('SIGTERM', () => {
+  for (const worker of workers.values()) void worker.then(({ child }) => { if (child.connected) child.send({ type: 'shutdown' }) }).catch(() => undefined)
+})
