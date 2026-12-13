@@ -1,7 +1,7 @@
 {
   "name": "cuoti-feynman-mvp",
   "private": true,
-  "version": "0.4.3",
+  "version": "0.4.4",
   "type": "module",
   "description": "错题本 × 费曼融合：拍照识别 → 强制确认 → 题库定位 → 首错步诊断 → 艾宾浩斯复习 → 费曼重讲",
   "workspaces": [
@@ -32,7 +32,11 @@
     "test:locate": "tsx scripts/qa-locate.ts",
     "check:formulas": "tsx scripts/check-formulas.ts",
     "test:bank": "tsx scripts/qa-bank-import.ts",
-    "test:identity": "tsx scripts/qa-identity.ts"
+    "test:identity": "tsx scripts/qa-identity.ts",
+    "test:pdf": "tsx scripts/qa-pdf.ts",
+    "test:unit": "tsx --test tests/unit/*.test.ts",
+    "test:templates": "tsx scripts/qa-templates.ts",
+    "test:symbols": "tsx scripts/qa-symbol-set.ts"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

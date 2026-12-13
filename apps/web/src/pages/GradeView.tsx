@@ -3,6 +3,7 @@ import type { FlowApi } from '../store/useFlow'
 import { api } from '../lib/api'
 import { Tex } from '../components/Tex'
 import { Badge, Banner, ConfidenceMeter, PanelHead, Spinner } from '../components/ui'
+import { exportSinglePdf } from '../lib/pdf'
 import type { GradeResult } from '../lib/types'
 
 export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynman?: (id: string) => void; onRedo?: (id: string) => void }) {
@@ -15,6 +16,25 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
   const [note, setNote] = useState(grade.student_free_note ?? '')
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [noteError, setNoteError] = useState<string | null>(null)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null)
+
+  async function exportPdf() {
+    setPdfBusy(true)
+    setPdfNotice(null)
+    try {
+      const outcome = await exportSinglePdf(grade.task_id)
+      setPdfNotice(
+        outcome.degraded
+          ? '已生成可打印页面（服务端未装渲染器），可用浏览器打印成 PDF。'
+          : 'PDF 已生成，下载已开始。',
+      )
+    } catch (e) {
+      setPdfNotice(e instanceof Error ? e.message : '导出失败')
+    } finally {
+      setPdfBusy(false)
+    }
+  }
 
   const el = grade.error_localization
   const isCorrect = grade.overall === 'correct'
@@ -59,7 +79,17 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
           {locate?.hit ? `题库命中 · ${locate.question_id}` : '题库未命中 · 模型独立解答'}
         </Badge>
         {grade.provenance.source_type === 'model_solution' && <Badge tone="warn">非题库原题</Badge>}
+        <button
+          className="btn btn-sm"
+          style={{ marginLeft: 'auto' }}
+          disabled={pdfBusy}
+          onClick={() => void exportPdf()}
+        >
+          {pdfBusy ? <Spinner /> : null}
+          {pdfBusy ? '生成中…' : '导出本页 PDF'}
+        </button>
       </div>
+      {pdfNotice && <Banner tone="info">{pdfNotice}</Banner>}
 
       {!locate?.hit && (
         <Banner tone="warn">

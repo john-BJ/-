@@ -146,9 +146,9 @@ export function SettingsPanel({
           <div className="field-label">本轮范围</div>
           <div className="hint" style={{ lineHeight: 1.8 }}>
             已实现：① 拍照上传 → ② 双通道识别 → ②b 回显确认（题干可修正）→ ③ 题库优先定位 →
-            ④ 首次批改 → ⑤ 艾宾浩斯复习 → ⑥ 讲解检验 → 补做（复制错题）。
+            ④ 首次批改 → ⑤ 艾宾浩斯复习 → ⑥ 讲解检验 → 补做（复制错题）→ ⑦ PDF 归档。
             <br />
-            未实现（入口已置灰）：⑦ PDF 归档 · 同类题推荐。
+            ⑦ PDF 归档已开放：批改页/台账详情可单题导出，台账可勾选多题合订。同类题推荐仍未实现（入口置灰）。
           </div>
         </section>
 

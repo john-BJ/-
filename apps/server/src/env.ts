@@ -76,6 +76,20 @@ export const env = {
   feynmanTemplateVersion: str(process.env.FEYNMAN_TEMPLATE_VERSION, 'feynman-tpl-2.0.0'),
   pdfTemplateVersion: 'tpl-1.0.0',
   pdfRenderVersion: 'pdf-render-1.0.0',
+  /** PDF 渲染方式：chrome=本机 Chrome/Edge 出真 PDF（默认）；html=只产可打印 HTML（降级） */
+  pdfRenderer: (str(process.env.PDF_RENDERER, 'chrome') || 'chrome') === 'html' ? ('html' as const) : ('chrome' as const),
+  /** 显式指定浏览器可执行文件；为空时按常见安装位置探测 */
+  pdfChromePath: str(process.env.PDF_CHROME_PATH),
+  /** PDF 正文字体族：缺字体时中文会变方框，Windows/macOS 默认值已覆盖 */
+  pdfFontFamily: str(process.env.PDF_FONT_FAMILY, '"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'),
+  /** 单次渲染超时（秒） */
+  pdfTimeoutSec: Number(str(process.env.PDF_TIMEOUT_SEC, '30')) || 30,
+  /** 单份合订最多题数 */
+  pdfMaxItems: Number(str(process.env.PDF_MAX_ITEMS, '50')) || 50,
+  /** 每人每小时生成次数上限（防止反复点按钮把内存打满） */
+  pdfQuotaPerHour: Number(str(process.env.PDF_QUOTA_PER_HOUR, '10')) || 10,
+  /** 是否内嵌学生原图缩略图：体积换可读性，默认开 */
+  pdfIncludeImages: str(process.env.PDF_INCLUDE_IMAGES, '1') !== '0',
 
   /* ---------------- 用户协议（登录勾选同意，版本变化要求重新同意） ---------------- */
   termsVersion: str(process.env.TERMS_VERSION, 'v1'),
@@ -147,4 +161,8 @@ export function ensureDirs() {
 }
 
 export const UPLOAD_DIR = path.join(env.dataDir, 'uploads')
+/** PDF 产物目录：文件名 <pdf_id>.pdf / <pdf_id>.html（降级） */
+export function getPdfDir(): string {
+  return path.join(env.dataDir, 'pdf')
+}
 export const PUBLIC_SAMPLE_DIR = path.join(SERVER_ROOT, 'public', 'samples')

@@ -20,6 +20,7 @@ import asrRoutes from './routes/asr'
 import adminBankRoutes from './routes/admin-bank'
 import legalRoutes from './routes/legal'
 import exportRoutes from './routes/export'
+import pdfRoutes from './routes/pdf'
 
 ensureDirs()
 repo.seedDemoUser()
@@ -134,6 +135,7 @@ await app.register(asrRoutes, { prefix: BP })
 await app.register(adminBankRoutes, { prefix: BP })
 await app.register(legalRoutes, { prefix: BP })
 await app.register(exportRoutes, { prefix: BP })
+await app.register(pdfRoutes, { prefix: BP })
 
 app.get(BP + '/api/health', async () => ({
   ok: true,

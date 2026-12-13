@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { Badge, Banner, EmptyState, PanelHead, Spinner } from '../components/ui'
+import { exportBundlePdf, exportFilteredPdf } from '../lib/pdf'
 
 const STATES = [
   { key: 'mastered', label: '已掌握', tone: 'ok' as const },
@@ -30,6 +31,10 @@ export function LedgerView({
   const [loading, setLoading] = useState(true)
   const [more, setMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null)
+  const [pdfError, setPdfError] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -64,6 +69,33 @@ export function LedgerView({
 
   function toggleLabel(l: string) {
     setLabels((p) => (p.includes(l) ? p.filter((x) => x !== l) : [...p, l]))
+  }
+
+  function toggleSelect(id: string) {
+    setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  }
+
+  /** 勾了就合订勾选的，没勾就按当前筛选条件取前 20 题 */
+  async function exportBooks() {
+    setPdfBusy(true)
+    setPdfError(null)
+    setPdfNotice(null)
+    try {
+      const outcome = selected.length
+        ? await exportBundlePdf(selected)
+        : await exportFilteredPdf({ labels, days: 0, limit: PAGE_SIZE })
+      setPdfNotice(
+        outcome.degraded
+          ? '已生成可打印页面（本机未装 Chrome/Edge，服务端降级为 HTML），可用浏览器打印成 PDF。'
+          : `已生成合订 PDF（${outcome.record.scope_count} 题${
+              outcome.record.pages ? ` · ${outcome.record.pages} 页` : ''
+            }），下载已开始。`,
+      )
+    } catch (e) {
+      setPdfError(e instanceof Error ? e.message : '导出失败，请重试')
+    } finally {
+      setPdfBusy(false)
+    }
   }
 
   return (
@@ -122,6 +154,23 @@ export function LedgerView({
         </span>
       </div>
 
+      <div className="row" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
+        <span className="hint">
+          {selected.length ? `已选 ${selected.length} 题` : '勾选题目可合订成一份 PDF'}
+        </span>
+        {selected.length > 0 && (
+          <button className="btn btn-sm" onClick={() => setSelected([])}>
+            清空选择
+          </button>
+        )}
+        <button className="btn btn-sm btn-primary" style={{ marginLeft: 'auto' }} onClick={() => void exportBooks()} disabled={pdfBusy}>
+          {pdfBusy ? <Spinner /> : null}
+          {pdfBusy ? '生成中…' : selected.length ? `合订 PDF（${selected.length} 题）` : '按筛选导出 PDF'}
+        </button>
+      </div>
+      {pdfNotice && <Banner tone="info">{pdfNotice}</Banner>}
+      {pdfError && <Banner tone="err">{pdfError}</Banner>}
+
       {error && <Banner tone="err">{error}</Banner>}
       {loading && !data && (
         <div className="hint">
@@ -142,6 +191,12 @@ export function LedgerView({
             <article key={r.grade_task_id} className="ledger-row">
               <div className="ledger-main">
                 <div className="ledger-top">
+                  <input
+                    type="checkbox"
+                    aria-label="选择这道题"
+                    checked={selected.includes(r.grade_task_id)}
+                    onChange={() => toggleSelect(r.grade_task_id)}
+                  />
                   <Badge tone={st.tone}>{st.label}</Badge>
                   {r.primary_label && <Badge tone="accent">{r.primary_label}</Badge>}
                   {r.overdue && <Badge tone="err">逾期</Badge>}

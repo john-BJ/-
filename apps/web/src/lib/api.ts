@@ -394,6 +394,52 @@ export const api = {
     ),
 
   exportData: () => request<any>('/export'),
+
+  /* ------------------------------- PDF 归档 ------------------------------- */
+
+  pdfSingle: (gradeTaskId: string) =>
+    request<PdfRecordView>('/pdf/single', { method: 'POST', body: JSON.stringify({ grade_task_id: gradeTaskId }) }),
+
+  pdfBundle: (payload: { grade_task_ids?: string[]; labels?: string[]; days?: number; limit?: number }) =>
+    request<PdfRecordView>('/pdf/bundle', { method: 'POST', body: JSON.stringify(payload) }),
+
+  pdfMeta: (pdfId: string) => request<PdfRecordView>(`/pdf/${encodeURIComponent(pdfId)}/meta`),
+
+  pdfRetry: (pdfId: string) =>
+    request<PdfRecordView>(`/pdf/${encodeURIComponent(pdfId)}/retry`, { method: 'POST', body: '{}' }),
+
+  /**
+   * 下载归档文件：必须走 fetch + blob。
+   * 本站在浏览器侧用 Authorization 头携带身份，<a href> 不会带 token，直接跳转必然 401。
+   */
+  async pdfDownload(pdfId: string, filename: string): Promise<void> {
+    const response = await fetch(apiPath(`/api/pdf/${encodeURIComponent(pdfId)}`), {
+      headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    if (!response.ok) throw await parseError(response)
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(url), 4000)
+  },
+}
+
+export interface PdfRecordView {
+  pdf_id: string
+  status: 'ok' | 'html_only' | 'rendering' | 'failed' | 'deleted'
+  kind: 'single' | 'bundle'
+  scope_count: number
+  pages: number | null
+  bytes: number | null
+  generated_at: string
+  degraded: boolean
+  error: string | null
+  url: string
 }
 
 export interface RecordItem {

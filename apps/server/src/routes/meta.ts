@@ -39,7 +39,7 @@ export default async function metaRoutes(app: FastifyInstance) {
       features: {
         review_scheduling: true,
         feynman_followup: true,
-        pdf_archive: false,
+        pdf_archive: true,
         similar_questions: false,
       },
     }
