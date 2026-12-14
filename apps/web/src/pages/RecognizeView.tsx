@@ -3,10 +3,11 @@ import type { FlowApi } from '../store/useFlow'
 import { Spinner } from '../components/ui'
 
 const STAGES = [
-  { label: '版面切分与区域定位', at: 12, note: '切出题干、图形、作答区' },
-  { label: '印刷体识别 · DeepSeek-OCR', at: 30, note: '题干与公式文字' },
-  { label: '手写识别与切片 · GLM-5.3-Flash', at: 60, note: '逐步切片、划掉项分离' },
-  { label: '双通道互校', at: 85, note: '逐字符 / 逐公式 / 逐切片比对' },
+  { label: 'OCR 与 AI 同时识别', at: 18, note: '两条通道并行起跑，互不等待' },
+  { label: '手写识别与全量转写 · GLM-5.3-Flash', at: 45, note: '先转写学生全部书写，不预先合并步骤' },
+  { label: '官方解答检索（后台）', at: 62, note: '青师帮 / 学科网：找同题官方解答' },
+  { label: '按学生逻辑分步', at: 78, note: '按书写逻辑合并为若干步' },
+  { label: '双通道互校', at: 86, note: '逐字符 / 逐公式 / 逐切片比对' },
   { label: '整理确认页', at: 96, note: '标注冲突与低置信' },
 ]
 

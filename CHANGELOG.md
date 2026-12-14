@@ -2,6 +2,38 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.5] - 2026-12-14
+
+按《拍题识别与分步判分 · 需求对齐》改造两条主链路。
+
+### 变更：拍题识别改为并行 + 识别期预取（需求①）
+
+- **并行**：`POST /api/recognize` 里 OCR 与 GLM 视觉通道用 `Promise.allSettled` 同时起跑，不再「等 OCR 完成再启动 AI」；
+  印刷体失败仍按原口径降级为空通道并告警，手写通道失败才算识别失败。
+- **AI 顺带读题面**：视觉通道输出新增 `stem_text`（印刷体题干），作为官方题源检索的依据；缺失时回退印刷体通道文本。
+- **识别期两路预取**：`modules/answer-prefetch.ts` 在 AI 给出题面后立即并行发起
+  ① 官方题源检索（`modules/official/*`：限定青师帮/学科网 → 抓页 → AI 判同题并抽官方答案/步骤）
+  ② 另一路 AI 按题面独立解答（复用 `solveWithAgent` 自检）。
+  结果按题面缓存 6h，批改阶段直接复用，不发第二次外网请求；`GET /api/answers/:task_id/prefetch` 暴露实时状态。
+- **定位顺序**：用户题池 / 公共题库精确命中 → 题库相似命中 → **官方题源（`source.type=official_web`）** → 模型独立解答。
+
+### 变更：学生步骤先全量识别、再按逻辑分步、再逐步判分（需求②）
+
+- **识别口径**：视觉提示词改为「先通读全图、原样转写、逐行切片，不预先合并步骤」。
+- **逻辑分步**：`modules/steps/segment.ts` 按学生书写逻辑把切片合并为逻辑步（标记 ①②/（1）/综上 必断；上一行没写完或本行以运算符开头则合并；`STEP_MAX_LINES` 上限；只有标记的行并入下一行），
+  可选模型复核（校验全覆盖、不重不漏、顺序递增，不满足则丢弃）。
+  `RecognizeResult.channel_vision.logical_steps` 下发，确认页编辑单位由「行」改为「逻辑步」，并保留 `lines` 溯源。
+- **逐步判分**：`modules/steps/audit.ts` 以学生每一步为单位判「本步是否成立 / 能否由上一步推出」：
+  rule（比较符方向、字符串/SymPy 等价）→ verify（模型按判据 + 前后步核验）→ compare（无判据标待核）。
+  `gradeConfirmed` 的首错步改为取学生步骤序列里第一处 `wrong`，标签由判定来源推导，逐条判定写入 `meta.step_judgement`；
+  标准解节点判定保留为旁证（`node_judgement` 契约不变）。
+
+### 新增：测试与配置
+
+- `tests/unit/steps.test.ts`（10 条）：分步规则、覆盖性、逐步判分、官方题源白名单与 Bing 结果解析。
+- 新增环境变量：`OFFICIAL_*`、`STEP_*`（见 README 与 `.env.example`）。
+- 回归：typecheck / web tsc / test:unit 17 / test:symbols 8 / test:fixes 37 / e2e 8 样本 / build / check:secrets 全绿。
+
 ## [0.4.4] - 2026-12-13
 
 按《PDF 归档与改进优先级 · AI 执行说明书》落地：**PDF 归档定为核心需求并排第一**，其余待改进项按性价比降序推进。

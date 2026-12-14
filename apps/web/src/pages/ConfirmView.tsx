@@ -25,6 +25,20 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
     el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [activeKey])
 
+  // 识别期预取（官方题源 + 模型解答）还在跑时，每 2.5s 读一次快照；跑完即停
+  useEffect(() => {
+    const { prefetch } = state
+    if (!prefetch || prefetch.status === 'skipped') return
+    if (prefetch.official && prefetch.official.state !== 'running' && prefetch.model?.state !== 'running') return
+    let n = 0
+    const t = setInterval(() => {
+      n += 1
+      void flow.refreshPrefetch()
+      if (n >= 12) clearInterval(t)
+    }, 2500)
+    return () => clearInterval(t)
+  }, [flow, state])
+
   const boxes: StageBox[] = useMemo(
     () =>
       state.steps
@@ -101,9 +115,26 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
           </div>
 
           <Banner tone="info">
-            左边原图、右边识别文本。逐条核对：可直接改文字、改公式、拆分/合并/重排、把写废的步骤划掉。
+            左边原图、右边识别文本。这里的「一步」已按你的书写逻辑合并（识别先把整页写全，再分步），
+            你可以改文字、改公式、拆分/合并/重排、把写废的步骤划掉。
             <strong>确认之前，识别结果不生效。</strong>
           </Banner>
+
+          {state.prefetch && (
+            <Banner tone={state.prefetch.official?.state === 'found' ? 'ok' : 'info'}>
+              识别期已在后台查权威题库：
+              {state.prefetch.official?.state === 'found'
+                ? `已找到该题官方解答（${state.prefetch.official.site ?? '权威题源'}），批改将以官方解答为准`
+                : state.prefetch.official?.state === 'running'
+                  ? '正在检索青师帮 / 学科网…'
+                  : state.prefetch.official?.state === 'miss'
+                    ? '未检索到同题官方解答，批改将用另一路 AI 生成的解答'
+                    : state.prefetch.official?.state === 'failed'
+                      ? '官方题源检索失败（不影响批改）'
+                      : '官方题源检索未启用'}
+              {state.prefetch.model?.state === 'ready' ? '；模型解答已并行算好' : ''}
+            </Banner>
+          )}
 
           {state.recognition?.meta.warnings.map((w, i) => (
             <Banner key={i} tone="warn">

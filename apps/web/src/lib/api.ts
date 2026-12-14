@@ -266,6 +266,12 @@ export const api = {
 
   recognition: (task_id: string) => request<RecognizeResult>(`/recognitions/${task_id}`),
 
+  /** 识别期预取状态：官方题源查到没、模型解答好没好 */
+  prefetch: (task_id: string) =>
+    request<{ task_id: string; prefetch: import('./types').PrefetchSnapshot | null }>(
+      `/answers/${task_id}/prefetch`,
+    ),
+
   confirm: (payload: {
     task_id: string
     steps: ConfirmedStep[]

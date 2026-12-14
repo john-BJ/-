@@ -75,10 +75,15 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
         <span className="mono">
           {state.confirm ? new Date(state.confirm.confirmed_at).toLocaleString('zh-CN') : ''}
         </span>
-        <Badge tone={locate?.hit ? 'info' : 'warn'}>
-          {locate?.hit ? `题库命中 · ${locate.question_id}` : '题库未命中 · 模型独立解答'}
+        <Badge tone={locate?.hit ? 'info' : grade.provenance.source_type === 'official_web' ? 'ok' : 'warn'}>
+          {locate?.hit
+            ? `题库命中 · ${locate.question_id}`
+            : grade.provenance.source_type === 'official_web'
+              ? `权威题源官方解答${locate?.source.url ? ` · ${new URL(locate.source.url).hostname}` : ''}`
+              : '题库未命中 · 模型独立解答'}
         </Badge>
         {grade.provenance.source_type === 'model_solution' && <Badge tone="warn">非题库原题</Badge>}
+        {grade.provenance.source_type === 'official_web' && <Badge tone="ok">按官方解答判分</Badge>}
         <button
           className="btn btn-sm"
           style={{ marginLeft: 'auto' }}
@@ -91,7 +96,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
       </div>
       {pdfNotice && <Banner tone="info">{pdfNotice}</Banner>}
 
-      {!locate?.hit && (
+      {!locate?.hit && grade.provenance.source_type !== 'official_web' && (
         <Banner tone="warn">
           <strong>未检索到原题，以下为模型独立解答</strong>
           {locate?.meta.notice && <div style={{ marginTop: 2 }}>{locate.meta.notice}</div>}
@@ -100,6 +105,32 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
           </div>
         </Banner>
       )}
+
+      {grade.meta.step_judgement?.length ? (
+        <section className="panel">
+          <PanelHead
+            eyebrow="Step Audit"
+            title={`逐步判定（按你的 ${grade.meta.step_judgement.length} 步）`}
+            sub="先判每一步本身是否成立、能否由上一步推出，再定位第一处出错"
+          />
+          <div className="stack">
+            {grade.meta.step_judgement.map((it) => (
+              <div key={it.step} className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
+                <Badge tone={it.verdict === 'correct' ? 'ok' : it.verdict === 'wrong' ? 'err' : 'warn'}>
+                  第 {it.step} 步 · {it.verdict === 'correct' ? '成立' : it.verdict === 'wrong' ? '有误' : '待核'}
+                </Badge>
+                {it.label && <Badge tone="neutral">{it.label}</Badge>}
+                <span className="hint" style={{ flex: 1 }}>
+                  {it.reason}
+                  <span className="mono" style={{ marginLeft: 6, opacity: 0.6 }}>
+                    {it.mode}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {lowConf && (
         <Banner tone="warn">

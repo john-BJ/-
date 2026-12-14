@@ -6,10 +6,12 @@ import type {
   NodeJudgement,
   SecondaryError,
   SolutionNode,
+  StepAuditItem,
 } from '../types'
 import type { CallTrace } from '../gateway'
 import { alignSteps } from './align'
 import { judgeNodes, type NodeJudgementV4 } from '../modules/judge'
+import { auditStudentSteps } from '../modules/steps/audit'
 
 const PASS_SCORE = 0.62
 
@@ -63,7 +65,7 @@ export interface GradeInput {
   answer: string
   method: string
   question_id: string | null
-  source_type: 'bank' | 'model_solution'
+  source_type: 'bank' | 'model_solution' | 'official_web'
   notice: string | null
   trace: CallTrace[]
   /** 演示样本的节点级判分标注；真实模式为 null */
@@ -261,14 +263,20 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
   }
 
   const firstBad = judgements.findIndex((j) => j.verdict !== 'correct')
-  const allCorrect = firstBad === -1
+
+  // 需求②：先按「学生自己的每一步」判一遍（本步是否成立 / 能否由上一步推出），
+  // 首错步以学生步骤序号为准；节点级判定只作为标准解视角的旁证。
+  const audit = await auditStudentSteps({ steps, nodes, stem: input.stem, trace: input.trace })
+  const auditFirst = audit.first_error_step
+  const allCorrect = firstBad === -1 && auditFirst == null
   const allByOracle = judgements.every((j) => j.byOracle)
 
   let confidence = allByOracle
     ? 0.88
     : judgements.reduce((a, j) => a + (j.score > 0 ? j.score : 0.3), 0) / judgements.length
-  if (firstBad >= 0 && !allByOracle) confidence = Math.min(confidence, 0.72)
+  if (!allCorrect && !allByOracle) confidence = Math.min(confidence, 0.72)
   if (!allByOracle && steps.length < nodes.length) confidence = Math.min(confidence, 0.6)
+  if (audit.items.some((i) => i.mode === 'compare')) confidence = Math.min(confidence, 0.62)
   confidence = Math.max(0.25, Math.min(0.95, Number(confidence.toFixed(2))))
 
   let error_localization: GradeResult['error_localization']
@@ -284,34 +292,36 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
       student_action: '',
       primary_label: null,
       confidence,
-      basis: `全部 ${nodes.length} 个标准解节点均找到对应写法，未发现偏离（${allByOracle ? '演示样本节点标注' : '逐节点文本比对'}）`,
+      basis: `学生 ${steps.length} 步逐条判定均成立，且能由前一步依次推出（${allByOracle ? '演示样本节点标注' : '规则 + 按判据核验'}）`,
       followup_seeds: [
         `为什么这道题要用「${method}」？换一种方法会更快吗？`,
         `如果题目条件改一个数字，「${nodes[0]?.goal ?? '第一步'}」还成立吗？`,
       ],
     }
   } else {
-    const bad = judgements[firstBad]
+    const bad = firstBad >= 0 ? judgements[firstBad] : judgements[judgements.length - 1]
     const badNode = bad.node
 
-    let atStep = bad.stepIdx
+    let atStep = auditFirst ?? bad.stepIdx
     if (atStep == null) {
       const prev = judgements
-        .slice(0, firstBad)
+        .slice(0, firstBad >= 0 ? firstBad : judgements.length)
         .reverse()
         .find((j) => j.stepIdx != null)
       atStep = prev?.stepIdx != null ? prev.stepIdx + 1 : steps[0]?.idx ?? 1
     }
 
+    const auditItem = audit.items.find((i) => i.step === atStep) ?? null
     const studentStep = steps.find((s) => s.idx === atStep) ?? null
     // 主标签由「判定来源」推导，而不是盲取节点的第一个可能错因：
-    // 比较符方向不一致 → 符号错误；公式明确不等价 → 公式误用；其余才回退到节点标注。
-    const evidenceText = bad.evidence ?? ''
-    const label = (evidenceText.includes('比较符号方向')
-      ? '符号错误'
-      : evidenceText.includes('公式与标准解不等价')
-        ? '公式误用'
-        : badNode.common_errors[0] ?? '跳步') as ErrorLabel
+    // 步骤级判定给了标签就用它；否则按比较符方向 / 公式不等价 / 节点标注依次回退。
+    const evidenceText = auditItem?.reason || bad.evidence || ''
+    const label = (audit.first_error_label ??
+      (evidenceText.includes('比较符号方向')
+        ? '符号错误'
+        : evidenceText.includes('不等价')
+          ? '公式误用'
+          : badNode.common_errors[0] ?? '跳步')) as ErrorLabel
 
     error_localization = {
       first_error_step: atStep,
@@ -322,8 +332,9 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
       student_action: studentStep ? studentStep.text : '未书写该步骤',
       primary_label: label,
       confidence,
-      basis:
-        bad.byOracle
+      basis: auditItem
+        ? `按学生步骤判定：第 ${atStep} 步${auditItem.reason}（${auditItem.mode} 档）`
+        : bad.byOracle
           ? `节点「${badNode.goal}」在演示样本中被标注为「${VERDICT_TEXT[bad.verdict]}」，依据为逐节点比对`
           : bad.stepIdx == null
             ? `节点「${badNode.goal}」在学生的 ${steps.length} 个步骤中没有对应写法（${bad.judgeMode ?? 'rule'} 档）`
@@ -334,18 +345,27 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
       ],
     }
 
-    judgements.forEach((j, i) => {
-      if (i > firstBad && j.verdict !== 'correct') {
-        secondary_errors.push({ step: j.stepIdx ?? i + 1, label: (j.node.common_errors[0] ?? '跳步') as ErrorLabel })
-      }
-    })
+    const laterWrong = audit.items.filter((i) => i.step !== atStep && i.step > atStep && i.verdict === 'wrong')
+    if (laterWrong.length) {
+      laterWrong.forEach((i) => secondary_errors.push({ step: i.step, label: (i.label ?? '跳步') as ErrorLabel }))
+    } else {
+      judgements.forEach((j, i) => {
+        if (i > firstBad && firstBad >= 0 && j.verdict !== 'correct') {
+          secondary_errors.push({ step: j.stepIdx ?? i + 1, label: (j.node.common_errors[0] ?? '跳步') as ErrorLabel })
+        }
+      })
+    }
   }
 
   const overall: GradeResult['overall'] = allCorrect
     ? 'correct'
-    : judgements[0].verdict !== 'correct'
-      ? 'wrong'
-      : 'partial'
+    : auditFirst != null
+      ? auditFirst === (steps[0]?.idx ?? 1)
+        ? 'wrong'
+        : 'partial'
+      : judgements[0].verdict !== 'correct'
+        ? 'wrong'
+        : 'partial'
 
   return {
     task_id: input.grade_task_id ?? confirmed.task_id,
@@ -358,6 +378,6 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
     skeleton,
     full_derivation_locked: true,
     provenance: { question_id: input.question_id, source_type: input.source_type, notice: input.notice },
-    meta: { model_trace: input.trace, low_confidence: confidence < 0.6 },
+    meta: { model_trace: input.trace, low_confidence: confidence < 0.6, step_judgement: audit.items },
   }
 }

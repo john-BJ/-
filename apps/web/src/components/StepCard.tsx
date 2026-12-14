@@ -55,6 +55,10 @@ export function StepCard({
         {lowConf && <Badge tone="err">低置信 {Math.round(step.conf * 100)}%</Badge>}
         {step.status === 'unreadable' && <Badge tone="err">无法辨认</Badge>}
         {!step.included && <Badge tone="neutral">已划掉</Badge>}
+        {(step.lines?.length ?? 0) > 1 && (
+          <Badge tone="neutral">合并 {step.lines!.length} 行</Badge>
+        )}
+        {step.marker && <Badge tone="neutral">{step.marker}</Badge>}
 
         <div className="step-actions" onClick={(e) => e.stopPropagation()}>
           <button className="icon-btn" title="上移" onClick={() => onMove(-1)} disabled={position === 1}>

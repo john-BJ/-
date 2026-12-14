@@ -244,16 +244,20 @@ function parseVisionOutput(content: string): VisionOutput {
         })
         .filter(Boolean) as RemovedMark[]
     : []
-  return { steps, removed_marks }
+  // AI 通道顺带读出的题面：识别期预取官方解答的检索依据（需求①）
+  const stemText = typeof raw?.stem_text === 'string' && raw.stem_text.trim() ? raw.stem_text.trim().slice(0, 2000) : null
+  return { steps, removed_marks, stem_text: stemText }
 }
 
 const VISION_SYSTEM =
   '你是手写解题过程识别引擎。图片可能整体被旋转（0/90/180/270 度），请按文字实际方向阅读，不要按画面方向。' +
-  '逐行切片学生的书写步骤，保留原始写法，不要纠正错误、不要补全步骤。' +
+  '第一步先通读全图，把学生写了什么原样转写出来（逐行切片），不要预先替学生合并或改写逻辑；' +
+  '同时把画面里的印刷体题干原样抄到 stem_text（没有印刷体题干就给空串）。' +
+  '保留原始写法，不要纠正错误、不要补全步骤。' +
   '被划掉/涂改的内容放进 removed_marks，不要混入 steps。只输出一个 JSON 对象，禁止在 steps 里再嵌套 steps。' + JSON_ONLY
 
 const VISION_USER =
-  '按此 schema 输出：{"steps":[{"idx":1,"text":"","latex":"","bbox":[x,y,w,h],"readable":true,"conf":0.8,' +
+  '按此 schema 输出：{"stem_text":"","steps":[{"idx":1,"text":"","latex":"","bbox":[x,y,w,h],"readable":true,"conf":0.8,' +
   '"status":"verified"}],"removed_marks":[{"idx":1,"reason":"crossed_out","text":"","bbox":[x,y,w,h]}]}。' +
   '公式用 LaTeX；看不清的步骤 readable=false、conf<0.4。'
 
@@ -599,4 +603,28 @@ export async function liveOcrFallback(input: {
     : []
   if (!stem.length && !formulas.length) throw new ApiError(502, 'OCR_FALLBACK_EMPTY', '视觉兜底也未识别出题干')
   return { stem, formulas, layout: { regions: [] }, fallback: 'qwen', layout_source: 'model', conf_source: 'model' }
+}
+
+/**
+ * 通用「提示词 + 结构化输入 → JSON」通道。
+ * 官方解答抽取、逻辑分步复核、逐步判分都走这里：prompt 描述任务与输出 schema，
+ * payload 只带结构化字段（题面、切片、判据），不带图片、不带账号信息。
+ */
+export async function liveJson(input: { prompt: string; payload: string; timeoutMs: number }): Promise<any> {
+  const content = await postChat(
+    env.siliconflow.baseUrl,
+    env.siliconflow.keyDeepseek,
+    {
+      model: env.siliconflow.modelDeepseek,
+      temperature: 0,
+      max_tokens: 4000,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: `${input.prompt}\n${JSON_ONLY}` },
+        { role: 'user', content: input.payload },
+      ],
+    },
+    input.timeoutMs,
+  )
+  return parseJsonObject(content)
 }

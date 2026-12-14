@@ -51,11 +51,29 @@ export interface DiffItem {
   status: 'verified' | 'conflict' | 'ocr_only' | 'vision_only'
 }
 
+export interface LogicalStep {
+  idx: number
+  lines: number[]
+  text: string
+  latex: string | null
+  bbox: BBox | null
+  conf: number
+  marker: string | null
+  by: 'rule' | 'ai'
+}
+
+export interface PrefetchSnapshot {
+  status: 'skipped' | 'running' | 'done' | 'failed'
+  query_stem: string
+  official: { state: 'skipped' | 'running' | 'found' | 'miss' | 'failed'; site: string | null; url: string | null; ms: number; notice: string | null } | null
+  model: { state: 'skipped' | 'running' | 'ready' | 'failed'; ms: number; self_check: string | null } | null
+}
+
 export interface RecognizeResult {
   task_id: string
   image_uri: string
   channel_ocr: { stem: OcrBlock[]; formulas: OcrFormula[]; layout: { regions: { kind: string; bbox: BBox }[] } }
-  channel_vision: { steps: VisionStep[]; removed_marks: RemovedMark[] }
+  channel_vision: { steps: VisionStep[]; removed_marks: RemovedMark[]; logical_steps?: LogicalStep[] }
   diff: DiffItem[]
   meta: {
     provider_mode: 'mock' | 'live'
@@ -64,6 +82,7 @@ export interface RecognizeResult {
     low_confidence: boolean
     warnings: string[]
     model_trace: { role: string; model: string; ms: number }[]
+    prefetch?: PrefetchSnapshot
     oracle: { node_id: string; step: number | null; verdict: string }[] | null
   }
 }
@@ -73,6 +92,8 @@ export interface ConfirmedStep {
   text: string
   latex: string | null
   included: boolean
+  lines?: number[]
+  marker?: string | null
 }
 
 export interface EditLog {
@@ -127,7 +148,7 @@ export interface LocateResult {
   stem: string | null
   knowledge_points: string[]
   standard_solution: StandardSolution | null
-  source: { type: 'bank' | 'user_upload' | 'model_solution' | 'web'; url: string | null; license_note: string }
+  source: { type: 'bank' | 'user_upload' | 'model_solution' | 'web' | 'official_web'; url: string | null; license_note: string }
   meta: {
     notice: string | null
     matched_by: 'exact' | 'fingerprint' | 'none'
@@ -158,9 +179,23 @@ export interface GradeResult {
   method: string
   skeleton: { idx: number; goal: string; formula: string; depends_on: string[] }[]
   full_derivation_locked: boolean
-  provenance: { question_id: string | null; source_type: 'bank' | 'model_solution'; notice: string | null }
-  meta: { model_trace: { role: string; model: string; ms: number }[]; low_confidence: boolean }
+  provenance: { question_id: string | null; source_type: 'bank' | 'model_solution' | 'official_web'; notice: string | null }
+  meta: {
+    model_trace: { role: string; model: string; ms: number }[]
+    low_confidence: boolean
+    /** 需求②：按学生自己的分步逐条判定（哪一步出错以此为准） */
+    step_judgement?: StepAuditItem[]
+  }
   student_free_note?: string
+}
+
+export interface StepAuditItem {
+  step: number
+  verdict: 'correct' | 'partial' | 'wrong' | 'unjudged'
+  reason: string
+  label: ErrorLabel | null
+  node_id: string | null
+  mode: 'rule' | 'verify' | 'compare'
 }
 
 export interface TaskState {

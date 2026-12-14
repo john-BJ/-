@@ -4,9 +4,12 @@ import { SAMPLE_MAP } from '../bank/samples'
 import { env } from '../env'
 import type { CallTrace } from '../gateway'
 import { similarity } from '../lib/similarity'
+import { logger } from '../lib/logger'
 import { repo } from '../store/db'
-import { searchEvidence } from '../modules/websearch'
+import { searchEvidence, type SearchOutcome } from '../modules/websearch'
 import { solveWithAgent } from '../modules/agent'
+import { lookupOfficialSolution } from '../modules/official'
+import { awaitOfficial, hasPrefetch, prefetchedModel, prefetchedOfficial } from '../modules/answer-prefetch'
 import type { LocateResult, Question, RecognizeResult } from '../types'
 
 const HIT_THRESHOLD = 0.62
@@ -28,6 +31,7 @@ export async function locateQuestion(
   sampleId: string | null,
   trace: CallTrace[],
   stemOverride?: string | null,
+  opts: { taskId?: string } = {},
 ): Promise<LocateResult> {
   const ocrStem = recognize.channel_ocr.stem.map((b) => b.text).join('')
   const stemText = String(stemOverride ?? '').trim() || ocrStem
@@ -91,17 +95,64 @@ export async function locateQuestion(
     return bankHit(top.q, top.score, 'fingerprint', dual)
   }
 
+  /* ---------------- 4) 权威题源：青师帮/学科网的官方解答（需求①） ---------------- */
+  // 识别期已经预取过（官方 + 模型并行）；这里先读预取结论，缺失才现查一次（有缓存，不重复抓页）。
+  const prefetched = opts.taskId ? prefetchedOfficial(opts.taskId) : null
+  let official = prefetched
+  if (!official && !forcedMiss && stemText) {
+    try {
+      // 识别期已经查过就等那一路（最多再等一会儿），不再发第二次外网请求
+      official =
+        opts.taskId && hasPrefetch(opts.taskId)
+          ? await awaitOfficial(opts.taskId, env.official.prefetchWaitMs * 3)
+          : await lookupOfficialSolution(stemText, trace)
+    } catch (e) {
+      logger.warn({ err: (e as Error).message }, '官方题源检索失败，继续走模型兜底')
+      official = null
+    }
+  }
+  const preModel = opts.taskId ? prefetchedModel(opts.taskId, stemText) : null
+  if (official?.found && official.solution) {
+    const notice = [official.notice, preModel ? '另有模型独立解答作互校参考（未参与判分）' : '']
+      .filter(Boolean)
+      .join('；')
+    return {
+      hit: false,
+      question_id: null,
+      stem: stemText || null,
+      knowledge_points: preModel?.knowledge_points ?? [],
+      standard_solution: official.solution,
+      source: {
+        type: 'official_web',
+        url: official.url,
+        license_note: `抓取自${official.site_name ?? '权威题源'}，仅作学习参考；判分按官方解答口径`,
+      },
+      meta: {
+        notice,
+        matched_by: 'none',
+        score: official.confidence,
+        derivation: official.derivation,
+        dual_retrieval: dual,
+      },
+    }
+  }
+
   /* --------------------- 5) 未命中：联网取证 + 独立解题 --------------------- */
-  const web = await searchEvidence(stemText, trace)
-  const solved = await solveWithAgent({ stemText, evidence: web.evidence, trace, sampleId })
+  // 模型解答若已在识别期并行算好就直接复用（同一题面不重复花钱），
+  // 也就不再额外联网——预取那一路的 prompt 已经包含题面全部信息。
+  const web: SearchOutcome = preModel
+    ? { enabled: false, provider: 'prefetch', results: [], evidence: '' }
+    : await searchEvidence(stemText, trace)
+  const solved = preModel ?? (await solveWithAgent({ stemText, evidence: web.evidence, trace, sampleId }))
 
   const notices: string[] = []
   if (forcedMiss) notices.push(`未检索到原题，以下为模型独立解答（${forcedMiss.notice}）`)
+  else if (official && !official.found) notices.push(official.notice)
   else if (top && top.score >= HIT_THRESHOLD && !strong && !separated)
     notices.push('题库中疑似存在相近题，但候选之间差异不足，未自动复用；以下为模型独立解答')
   else notices.push('未检索到原题，以下为模型独立解答')
   if (web.results.length) notices.push(`已参考 ${web.results.length} 条联网检索结果`)
-  else if (!web.enabled) notices.push('联网检索未启用，本次没有外部来源')
+  else if (!web.enabled && !preModel) notices.push('联网检索未启用，本次没有外部来源')
 
   return {
     hit: false,

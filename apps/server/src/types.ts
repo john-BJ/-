@@ -81,6 +81,25 @@ export interface RemovedMark {
   bbox: BBox | null
 }
 
+/**
+ * 学生逻辑步（需求②：先识别全部内容，再按学生自己的思路分步）。
+ * 原始切片（VisionStep）保持不动，这里只描述「哪些切片属于同一步」，
+ * 因此分步规则可回放、可复核，也不会丢识别原文。
+ */
+export interface LogicalStep {
+  idx: number
+  /** 组成这一步的原始切片序号（VisionStep.idx，从 1 开始，按书写顺序） */
+  lines: number[]
+  text: string
+  latex: string | null
+  bbox: BBox | null
+  conf: number
+  /** 识别到的分步标记：①/②、（1）、解、综上…；无标记为 null */
+  marker: string | null
+  /** 分步依据：rule=规则分步；ai=规则分步 + 模型复核 */
+  by: 'rule' | 'ai'
+}
+
 export interface DiffItem {
   /** char 字符级 / formula 公式级 / slice 切片级（步骤粒度不一致） */
   level: 'char' | 'formula' | 'slice'
@@ -101,6 +120,8 @@ export interface RecognizeResult {
   channel_vision: {
     steps: VisionStep[]
     removed_marks: RemovedMark[]
+    /** 学生逻辑步：由 steps 按书写逻辑合并而来（需求②；未分步时为空数组） */
+    logical_steps?: LogicalStep[]
   }
   diff: DiffItem[]
   /** 追加字段（不删不改 §9 语义） */
@@ -111,6 +132,8 @@ export interface RecognizeResult {
     low_confidence: boolean
     warnings: string[]
     model_trace: { role: string; model: string; ms: number }[]
+    /** 识别期预取（官方题源检索 + 模型解答）的实时状态 */
+    prefetch?: PrefetchSnapshot
     /** 演示样本的节点级判分标注；真实模式为 null（由判分模型输出） */
     oracle: {
       node_id: string
@@ -126,6 +149,67 @@ export interface RecognizeResult {
   }
 }
 
+/* ---------------------- 官方题源与识别期预取（需求①） ---------------------- */
+
+/** 单次官方解答检索的结论：found=false 也要给出「查了哪些站、为什么没拿到」 */
+export interface OfficialSolutionHit {
+  found: boolean
+  /** 命中的权威站点域名（如 zxxk.com） */
+  site: string | null
+  site_name: string | null
+  url: string | null
+  title: string | null
+  answer: string | null
+  solution: StandardSolution | null
+  derivation: { text: string; latex: string | null }[]
+  /** 模型对「页面是否同一道题 + 抽取是否完整」的自评置信度 */
+  confidence: number
+  checked_at: string
+  /** 逐候选页的处置记录，便于排查「明明有原题却没抓回来」 */
+  attempts: {
+    url: string
+    site: string
+    outcome: 'same_question' | 'not_same' | 'blocked' | 'empty' | 'error'
+    note?: string
+  }[]
+  notice: string
+  /** 检索是否真正发出（配置关闭时为 false，禁止伪造成「查过但没有」） */
+  enabled: boolean
+}
+
+/** 识别期预取快照：官方解答与模型解答两路并行，确认页/批改页随时可读 */
+export interface PrefetchSnapshot {
+  status: 'skipped' | 'running' | 'done' | 'failed'
+  /** 检索用的题面（取自 AI 识别结果，缺失时回退印刷体通道） */
+  query_stem: string
+  official: {
+    state: 'skipped' | 'running' | 'found' | 'miss' | 'failed'
+    site: string | null
+    url: string | null
+    ms: number
+    notice: string | null
+  } | null
+  model: {
+    state: 'skipped' | 'running' | 'ready' | 'failed'
+    ms: number
+    self_check: string | null
+  } | null
+}
+
+/* ------------------------- 学生步骤级判分（需求②） ------------------------- */
+
+export interface StepAuditItem {
+  /** 学生逻辑步序号（1 起，按学生自己的分步） */
+  step: number
+  verdict: 'correct' | 'partial' | 'wrong' | 'unjudged'
+  /** 判定依据原文（喂给前端展示，不加工成判词） */
+  reason: string
+  label: ErrorLabel | null
+  /** 对齐到的标准解节点；无对应节点为 null */
+  node_id: string | null
+  mode: 'rule' | 'verify' | 'compare'
+}
+
 /* ---------------------------- §9.2 ConfirmedSolution --------------------------- */
 
 export interface ConfirmedStep {
@@ -133,7 +217,12 @@ export interface ConfirmedStep {
   text: string
   latex: string | null
   included: boolean
+  /** 该逻辑步由哪些识别切片合并而来（追溯用；手动补步为空） */
+  lines?: number[]
+  /** 学生书写里的分步标记（①②、综上…），无则为 null */
+  marker?: string | null
 }
+
 
 export interface EditLog {
   at: string
@@ -242,7 +331,8 @@ export interface LocateResult {
   knowledge_points: string[]
   standard_solution: StandardSolution | null
   source: {
-    type: 'bank' | 'user_upload' | 'model_solution' | 'web'
+    /** official_web=青师帮/学科网等权威题源抓取到的官方解答 */
+    type: 'bank' | 'user_upload' | 'model_solution' | 'web' | 'official_web'
     url: string | null
     license_note: string
   }
@@ -306,12 +396,14 @@ export interface GradeResult {
   full_derivation_locked: boolean
   provenance: {
     question_id: string | null
-    source_type: 'bank' | 'model_solution'
+    source_type: 'bank' | 'model_solution' | 'official_web'
     notice: string | null
   }
   meta: {
     model_trace: { role: string; model: string; ms: number }[]
     low_confidence: boolean
+    /** 学生步骤级判定（需求②：按学生自己的分步判定哪一步出错） */
+    step_judgement?: StepAuditItem[]
   }
 }
 

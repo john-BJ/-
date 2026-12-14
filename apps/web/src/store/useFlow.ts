@@ -13,6 +13,7 @@ import type {
   Meta,
   RecognizeResult,
   RemovedMark,
+  PrefetchSnapshot,
   TaskState,
 } from '../lib/types'
 
@@ -27,6 +28,10 @@ export interface EditableStep {
   status: 'verified' | 'conflict' | 'unreadable'
   conflict: DiffItem | null
   resolvedChoice: 'ocr' | 'vision' | 'manual' | null
+  /** 这一步由哪几行识别切片合并而来（逻辑分步留痕） */
+  lines?: number[]
+  /** 学生原稿里的分步标记（①②、综上…） */
+  marker?: string | null
 }
 
 export type Phase = 'boot' | 'upload' | 'recognizing' | 'confirming' | 'grading' | 'graded' | 'reviewed'
@@ -78,6 +83,7 @@ const EMPTY: FlowState = {
   reviewResult: null,
   pendingCrop: null,
   stemDraft: '',
+  prefetch: null,
 }
 
 export interface FlowState {
@@ -107,6 +113,8 @@ export interface FlowState {
   reviewResult: any | null
   /** 确认页可编辑的题干：参与题库匹配（为空时服务端回退识别原文） */
   stemDraft: string
+  /** 识别期预取（官方解答 / 模型解答）的实时状态 */
+  prefetch: PrefetchSnapshot | null
 }
 
 let seq = 0
@@ -286,18 +294,49 @@ export function useFlow() {
         return
       }
       const rec = await api.recognition(task_id)
-      const steps: EditableStep[] = rec.channel_vision.steps.map((s) => ({
-        key: nextKey(),
-        idx: s.idx,
-        text: s.text,
-        latex: s.latex,
-        included: true,
-        bbox: s.bbox,
-        conf: s.conf,
-        status: s.status,
-        conflict: rec.diff.find((d) => d.step === s.idx && d.status === 'conflict') ?? null,
-        resolvedChoice: null,
-      }))
+      // 需求②：确认页编辑的单位是「学生逻辑步」（服务端已把逐行切片按逻辑合并）；
+      // 没有分步结果时退回原始切片，界面行为与旧版一致。
+      const logical = rec.channel_vision.logical_steps ?? []
+      const steps: EditableStep[] = logical.length
+        ? logical.map((l) => {
+            const parts = l.lines.map((i) => rec.channel_vision.steps.find((s) => s.idx === i)).filter(Boolean)
+            const conflicts = l.lines
+              .map((i) => rec.diff.find((d) => d.step === i && d.status === 'conflict'))
+              .filter(Boolean) as DiffItem[]
+            const status: EditableStep['status'] = conflicts.length
+              ? 'conflict'
+              : parts.some((p) => p!.status === 'unreadable')
+                ? 'unreadable'
+                : 'verified'
+            return {
+              key: nextKey(),
+              idx: l.idx,
+              text: l.text,
+              latex: l.latex,
+              included: true,
+              bbox: l.bbox,
+              conf: l.conf,
+              status,
+              conflict: conflicts[0] ?? null,
+              resolvedChoice: null,
+              lines: l.lines,
+              marker: l.marker,
+            }
+          })
+        : rec.channel_vision.steps.map((s) => ({
+            key: nextKey(),
+            idx: s.idx,
+            text: s.text,
+            latex: s.latex,
+            included: true,
+            bbox: s.bbox,
+            conf: s.conf,
+            status: s.status,
+            conflict: rec.diff.find((d) => d.step === s.idx && d.status === 'conflict') ?? null,
+            resolvedChoice: null,
+            lines: [s.idx],
+            marker: null,
+          }))
       patch({
         phase: 'confirming',
         recognition: rec,
@@ -305,6 +344,7 @@ export function useFlow() {
         removedMarks: rec.channel_vision.removed_marks,
         task: done,
         stemDraft: rec.channel_ocr.stem.map((b) => b.text).join(''),
+        prefetch: rec.meta.prefetch ?? null,
       })
     } catch (e) {
       const err = e as ApiError
@@ -379,6 +419,9 @@ export function useFlow() {
           conf: cur.conf,
           conflict: null,
           resolvedChoice: null,
+          // 手动拆分后不再声称与原切片一一对应，留空以免误追溯
+          lines: [],
+          marker: null,
         }
         const next = [...s.steps]
         next.splice(i, 1, first, second)
@@ -402,6 +445,8 @@ export function useFlow() {
           latex: a.latex ?? b.latex,
           conflict: a.conflict ?? b.conflict,
           conf: Math.min(a.conf, b.conf),
+          lines: [...(a.lines ?? []), ...(b.lines ?? [])],
+          marker: a.marker ?? b.marker ?? null,
         }
         const next = [...s.steps]
         next.splice(i, 2, merged)
@@ -499,6 +544,8 @@ export function useFlow() {
           text: s.text,
           latex: s.latex,
           included: s.included,
+          lines: s.lines,
+          marker: s.marker ?? null,
         })),
         student_note: studentNote,
         edits: state.edits,
@@ -547,6 +594,18 @@ export function useFlow() {
   )
 
   const setStem = useCallback((v: string) => patch({ stemDraft: v }), [patch])
+
+  /** 刷新识别期预取状态（官方题源 / 模型解答）：只读快照，不触发新请求 */
+  const refreshPrefetch = useCallback(async () => {
+    const taskId = state.recognition?.task_id
+    if (!taskId) return
+    try {
+      const res = await api.prefetch(taskId)
+      if (res.prefetch) patch({ prefetch: res.prefetch })
+    } catch {
+      /* 预取状态读不到不影响主流程 */
+    }
+  }, [patch, state.recognition?.task_id])
 
   /* -------------------------------- 重置 -------------------------------- */
 
@@ -629,6 +688,7 @@ export function useFlow() {
     removeStep,
     confirmSolution,
     setStem,
+    refreshPrefetch,
     reset,
     clearError,
     startRedo,

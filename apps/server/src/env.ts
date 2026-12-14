@@ -118,6 +118,66 @@ export const env = {
   /** 解题自检（第二遍验算修订）：默认开启，可用 REASON_SELF_CHECK=0 关闭 */
   reasonSelfCheck: str(process.env.REASON_SELF_CHECK, '1') !== '0',
 
+  /* ---------------- 官方题源（青师帮 / 学科网：检索 + AI 扒取） ---------------- */
+  official: {
+    /** 总开关：OFFICIAL_SOLUTION=0 关闭识别期预取（不发起任何外网请求） */
+    enabled: str(process.env.OFFICIAL_SOLUTION, '1') !== '0',
+    /**
+     * 检索方式：
+     *  html    = 直接抓 Bing 结果页 HTML（默认，无需密钥）
+     *  searxng = 自建 SearXNG JSON 接口
+     *  bing    = Bing Web Search v7（需 SEARCH_KEY）
+     */
+    provider: ((): 'html' | 'searxng' | 'bing' | 'none' => {
+      const explicit = str(process.env.OFFICIAL_PROVIDER)
+      const searchProvider = str(process.env.SEARCH_PROVIDER, 'none') || 'none'
+      // 未显式配置时：配了 Bing/SearXNG 就复用（site: 限定更准），否则退回抓结果页 HTML
+      if (explicit) return explicit as 'html' | 'searxng' | 'bing' | 'none'
+      if (searchProvider === 'bing' || searchProvider === 'searxng') return searchProvider
+      return 'html'
+    })(),
+    /** 结果页地址；html 取搜索引擎页，bing/searxng 取 API 地址 */
+    searchBase: str(
+      process.env.OFFICIAL_SEARCH_BASE,
+      (str(process.env.SEARCH_PROVIDER, 'none') || 'none') === 'searxng'
+        ? str(process.env.SEARCH_BASE_URL, '')
+        : str(process.env.SEARCH_BASE_URL, 'https://cn.bing.com/search'),
+    ),
+    /** 只认这些域名（后缀匹配）的页面才算「权威题源」；命中后不允许回落到普通站点 */
+    sites: str(process.env.OFFICIAL_SITES, 'zxxk.com,zujuan.xkw.com,qingshibang.com')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+    /** 单次检索最多打开多少个候选页 */
+    maxPages: Number(str(process.env.OFFICIAL_MAX_PAGES, '3')) || 3,
+    /** 检索/抓页超时（秒） */
+    timeoutSec: Number(str(process.env.OFFICIAL_TIMEOUT_SEC, '8')) || 8,
+    /** 单页正文截断长度（喂给模型的字符数） */
+    maxChars: Number(str(process.env.OFFICIAL_MAX_CHARS, '7000')) || 7000,
+    /** 官方解答缓存时长（秒）：同一题面不重复抓取 */
+    cacheTtlSec: Number(str(process.env.OFFICIAL_CACHE_TTL_SEC, '21600')) || 21600,
+    /** 识别期预取最多等多久（毫秒）：确认页/批改触发时不阻塞过久 */
+    prefetchWaitMs: Number(str(process.env.OFFICIAL_PREFETCH_WAIT_MS, '1500')) || 1500,
+    /** 抓取用的 UA：不少题库站会按 UA 返回不同版本 */
+    userAgent: str(
+      process.env.OFFICIAL_UA,
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    ),
+  },
+
+  /* ---------------- 学生步骤：逻辑分步与逐步判分 ---------------- */
+  steps: {
+    /** 分步后是否再过一道模型复核（规则分步足够时关闭，省一次调用） */
+    segmentAi: str(process.env.STEP_SEGMENT_AI, '0') === '1',
+    /** 逐步判分是否启用模型按「上一步→这一步」核验（关闭时只走规则档） */
+    auditAi: str(process.env.STEP_AUDIT_AI, '1') !== '0',
+    /** 单次判分最多送模型核验多少步（超出部分按规则档标注） */
+    auditMaxSteps: Number(str(process.env.STEP_AUDIT_MAX, '12')) || 12,
+    /** 一条逻辑步最多合并多少行原始切片（防止整页并成一步） */
+    maxLinesPerStep: Number(str(process.env.STEP_MAX_LINES, '6')) || 6,
+  },
+
+
   /* ---------------- 题库导入（BANK_* / ADMIN_*，见题库导入需求说明 §8.2） ---------------- */
   /**
    * 题库数据文件；默认随代码入库的 assets/bank/questions.json（换机器不再退回演示题）。

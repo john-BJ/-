@@ -3,10 +3,22 @@ import { ApiError } from '../lib/errors'
 import { logger } from '../lib/logger'
 import { sleep } from '../lib/util'
 import type { SolutionNode } from '../types'
-import { liveAsr, liveFeynman, liveFeynmanProbe, liveOcr, liveOcrFallback, liveReason, liveVision, probeChat } from './live'
+import { liveAsr, liveFeynman, liveFeynmanProbe, liveJson, liveOcr, liveOcrFallback, liveReason, liveVision, probeChat } from './live'
 import { mockOcr, mockReasonSolution, mockVision, sampleOf, type OcrOutput, type VisionOutput } from './mock'
 
-export type Role = 'ocr' | 'vision' | 'reason' | 'feynman' | 'feynman_probe' | 'asr'
+export type Role =
+  | 'ocr'
+  | 'vision'
+  | 'reason'
+  | 'feynman'
+  | 'feynman_probe'
+  | 'asr'
+  /** 官方解答抽取：判断页面是否同一道题，并抽出官方答案/步骤 */
+  | 'official'
+  /** 学生步骤逻辑分步复核 */
+  | 'segment'
+  /** 学生步骤逐步判分 */
+  | 'step_audit'
 
 export interface CallTrace {
   role: string
@@ -115,6 +127,16 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
       if (role === 'asr') {
         return { text: '（演示模式）这段录音没有被真实转写，请配置 SILICONFLOW_KEY_ASR 后重试', mock: true } as unknown as T
       }
+      if (role === 'official') {
+        // 演示模式不联网：明确返回「未检索到」，调用方据此标注，不伪造官方解答
+        return { found: false, reason: '演示模式未联网检索' } as unknown as T
+      }
+      if (role === 'segment') {
+        return { groups: [] } as unknown as T
+      }
+      if (role === 'step_audit') {
+        return { items: [] } as unknown as T
+      }
       const s = sampleOf(input.sampleId)
       if (!s) throw new ApiError(400, 'MOCK_SAMPLE_REQUIRED', '当前为演示模式，未绑定样本', '从右侧选一张演示样本，或在 .env 配置模型密钥、以 PROVIDER_MODE=live 重启服务')
       const r = mockReasonSolution(s.sample_id)
@@ -185,6 +207,13 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
         'feynman_probe',
       )) as unknown as T
     }
+    if (role === 'official' || role === 'segment' || role === 'step_audit') {
+      if (!input.prompt || !input.payload) throw new ApiError(400, 'MISSING_PROMPT', '缺少结构化任务参数')
+      return (await withRetry(
+        () => liveJson({ prompt: input.prompt!, payload: input.payload!, timeoutMs: env.llmTimeoutSec * 1000 }),
+        role,
+      )) as unknown as T
+    }
     if (input.prompt && input.payload) {
       return (await withRetry(
         () => liveFeynman({ prompt: input.prompt!, payload: input.payload!, timeoutMs: env.llmTimeoutSec * 1000 }),
@@ -226,6 +255,9 @@ export function gatewayMode() {
       feynman: effectiveMode === 'mock' ? 'mock:feynman' : env.siliconflow.modelFeynman,
       feynman_probe: effectiveMode === 'mock' ? 'mock:feynman_probe' : env.siliconflow.modelDeepseek,
       asr: effectiveMode === 'mock' ? 'mock:asr' : env.siliconflow.modelAsr,
+      official: effectiveMode === 'mock' ? 'mock:official' : env.siliconflow.modelDeepseek,
+      segment: effectiveMode === 'mock' ? 'mock:segment' : env.siliconflow.modelDeepseek,
+      step_audit: effectiveMode === 'mock' ? 'mock:step_audit' : env.siliconflow.modelDeepseek,
     },
   }
 }

@@ -22,6 +22,8 @@ import { stemHashOf } from '../bank/loader'
 import { gradeConfirmed } from '../grade/service'
 import { ensureProbes } from '../modules/feynman/probe'
 import { SAMPLE_ORACLE } from '../bank/samples'
+import { awaitPrefetch, getPrefetch, startPrefetch } from '../modules/answer-prefetch'
+import { refineSegmentsWithAI } from '../modules/steps/segment'
 import type {
   ConfirmedSolution,
   ConfirmedStep,
@@ -227,29 +229,44 @@ export default async function flowRoutes(app: FastifyInstance) {
       const buf = fs.readFileSync(path.join(UPLOAD_DIR, img.file))
       const imageBase64 = buf.toString('base64')
 
-      ctx.setStage('版面切分', 12)
-      let ocr: OcrOutput
-      try {
-        ocr = await call<OcrOutput>(
+      // 需求①：OCR 与 AI 同时起跑，不再「等 OCR 完成再启动 AI」。
+      // 用 allSettled：任一通道失败都不拖死另一条；印刷体失败按原口径降级为空通道。
+      ctx.setStage('双通道并行识别', 18)
+      const [ocrSettled, visionSettled] = await Promise.allSettled([
+        call<OcrOutput>(
           'ocr',
           { imageBase64, mime: img.mime, sampleId: img.sample_id, isExamQuestion: img.is_exam_question },
           trace,
-        )
-      } catch (e) {
-        // 印刷体通道整体不可用也不能让整车失败：降级为空通道 + 明确标注，手写识别继续
-        const code = (e as any)?.code
+        ),
+        call<VisionOutput>(
+          'vision',
+          { imageBase64, mime: img.mime, sampleId: img.sample_id, isExamQuestion: img.is_exam_question },
+          trace,
+        ),
+      ])
+
+      let ocr: OcrOutput
+      if (ocrSettled.status === 'fulfilled') {
+        ocr = ocrSettled.value
+      } else {
+        const code = (ocrSettled.reason as any)?.code
         logger.warn({ task: ctx.task_id, code }, 'ocr channel unavailable')
         ocr = { stem: [], formulas: [], layout: { regions: [] }, fallback: code === 'OCR_BLANK_IMAGE' ? 'blank' : 'unavailable' }
       }
+      // 手写通道是主通道：它失败就是识别失败（与原实现一致），不拿半份结果糊弄下游
+      if (visionSettled.status === 'rejected') throw visionSettled.reason
+      const vision = visionSettled.value
 
-      ctx.setStage('手写识别与切片', 52)
-      const vision = await call<VisionOutput>(
-        'vision',
-        { imageBase64, mime: img.mime, sampleId: img.sample_id, isExamQuestion: img.is_exam_question },
-        trace,
-      )
+      // 需求①：AI 一给出题面就另起两路请求（官方题源检索 + 另一 AI 解答），不等学生确认，
+      // 也不阻塞本次识别返回；确认页/批改页读预取快照即可。
+      const stemForQuery = (vision.stem_text || ocr.stem.map((b) => b.text).join('')).trim()
+      ctx.setStage('检索官方解答（后台并行）', 62)
+      startPrefetch(ctx.task_id, stemForQuery, trace)
 
-      ctx.setStage('双通道互校', 82)
+      ctx.setStage('按学生逻辑分步', 78)
+      const logical = await refineSegmentsWithAI(vision.steps, trace)
+
+      ctx.setStage('双通道互校', 86)
       const diff = buildDiff(ocr.formulas, vision.steps)
       const steps = applyDiffToSteps(vision.steps, diff)
 
@@ -267,12 +284,15 @@ export default async function flowRoutes(app: FastifyInstance) {
       }
       if (steps.some((s) => s.conf < 0.6)) warnings.push('存在置信度低于 0.6 的步骤，已标记为待确认')
       if (diff.some((d) => d.status === 'conflict')) warnings.push('双通道存在读数冲突，需在确认页裁定')
+      if (logical.length && logical.length < steps.length) {
+        warnings.push(`已按学生书写逻辑把 ${steps.length} 行识别结果合并为 ${logical.length} 步，请核对分步是否与你的思路一致`)
+      }
 
       const result: RecognizeResult = {
         task_id: ctx.task_id,
         image_uri: `/api/images/${img.image_id}`,
         channel_ocr: { stem: ocr.stem, formulas: ocr.formulas, layout: ocr.layout },
-        channel_vision: { steps, removed_marks: vision.removed_marks },
+        channel_vision: { steps, removed_marks: vision.removed_marks, logical_steps: logical },
         diff,
         meta: {
           provider_mode: trace[0]?.model.startsWith('mock') ? 'mock' : 'live',
@@ -284,6 +304,7 @@ export default async function flowRoutes(app: FastifyInstance) {
           ocr_fallback: ocr.fallback ?? null,
           ocr_layout: ocr.layout_source ?? 'model',
           ocr_conf_source: ocr.conf_source ?? 'model',
+          prefetch: getPrefetch(ctx.task_id) ?? undefined,
           oracle: img.sample_id && trace[0]?.model.startsWith('mock') ? SAMPLE_ORACLE[img.sample_id] ?? null : null,
         },
       }
@@ -355,7 +376,15 @@ export default async function flowRoutes(app: FastifyInstance) {
       const text = String(s.text ?? '').slice(0, 2000)
       const latex = s.latex ? String(s.latex).slice(0, 2000) : null
       if (!text && !latex) throw err.badRequest(`第 ${i + 1} 步内容为空`, 'EMPTY_STEP')
-      return { idx: i + 1, text, latex, included: Boolean(s.included) }
+      return {
+        idx: i + 1,
+        text,
+        latex,
+        included: Boolean(s.included),
+        // 追溯：这一步由哪几行识别切片组成、学生原稿里的分步标记是什么
+        lines: Array.isArray(s.lines) ? s.lines.map(Number).filter((n) => Number.isFinite(n)).slice(0, 32) : undefined,
+        marker: typeof s.marker === 'string' && s.marker ? s.marker.slice(0, 8) : null,
+      }
     })
 
     // 服务端二次校验：冲突项必须已裁定，不存在「忽略冲突直接确认」的路径
@@ -413,11 +442,23 @@ export default async function flowRoutes(app: FastifyInstance) {
     if (!rec || rec.owner_id !== userId) throw err.notFound('识别结果')
     const img = repo.getImage(rec.image_id)
     const trace: CallTrace[] = []
+    // 需求①：识别期已把官方解答与模型解答并行取过，这里最多等一小会儿就复用，
+    // 超时则按「官方未命中」继续走题库/模型兜底，不让学生为一个慢站点卡住。
+    await awaitPrefetch(sol.task_id, env.official.prefetchWaitMs)
     // B2：优先使用确认页修正过的题干，为空才回退识别原文
-    const result = await locateQuestion(rec, img?.sample_id ?? null, trace, sol.stem ?? null)
+    const result = await locateQuestion(rec, img?.sample_id ?? null, trace, sol.stem ?? null, { taskId: sol.task_id })
     repo.insertLocate({ confirm_id: sol.confirm_id, owner_id: userId, result, created_at: nowIso() })
     return result
   }
+
+  /** 识别期预取状态：官方解答查到没、模型解答好没好，前端据此显示但不阻塞 */
+  app.get('/api/answers/:task_id/prefetch', async (req) => {
+    const user = requireUser(req)
+    const { task_id } = req.params as { task_id: string }
+    const task = repo.getTask(task_id)
+    if (!task || task.owner_id !== user.user_id) throw err.notFound('任务')
+    return { task_id, prefetch: getPrefetch(task_id) }
+  })
 
   app.post('/api/locate', async (req) => {
     const user = requireUser(req)
@@ -464,7 +505,12 @@ export default async function flowRoutes(app: FastifyInstance) {
         answer: standard.answer,
         method: standard.method,
         question_id: located.question_id,
-        source_type: located.source.type === 'bank' ? 'bank' : 'model_solution',
+        source_type:
+          located.source.type === 'bank'
+            ? 'bank'
+            : located.source.type === 'official_web'
+              ? 'official_web'
+              : 'model_solution',
         notice: located.meta.notice,
         trace,
         oracle: rec?.meta.oracle ?? null,

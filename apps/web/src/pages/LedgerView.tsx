@@ -206,7 +206,9 @@ export function LedgerView({
                 </div>
                 <div className="ledger-stem">{r.stem || '（无题干摘要）'}</div>
                 <div className="ledger-meta">
-                  <span>{r.source_type === 'bank' ? '题库' : '模型解答'}</span>
+                  <span>
+                    {r.source_type === 'bank' ? '题库' : r.source_type === 'official_web' ? '官方题源' : '模型解答'}
+                  </span>
                   {r.first_error_step != null && <span>首错步 第 {r.first_error_step} 步</span>}
                   <span>复习 {r.review_count} 次</span>
                   {r.copy_count > 0 && <span>补做 {r.copy_count} 次</span>}
