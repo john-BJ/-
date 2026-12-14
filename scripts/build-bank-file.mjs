@@ -113,10 +113,9 @@ async function main() {
       const out = { ...q, question_id: qid }
 
       /**
-       * stem_plain 校正：规范要求它是「不含 $ 与 Markdown 的纯文本」。
-       * 历史题库有 31 条把「解题思路」写进了 stem_plain（含 $ 行内公式），
-       * 这会让相似题定位的指纹失真。这里按 stem 去掉 $ 与 Markdown 标记派生，
-       * 保留 ^{} _{} 与 LaTeX 命令（站点试卷渲染支持），并在报告里列出修正清单。
+       * stem_plain：题干纯文本（不含 $ 与 Markdown），与 `hint`（解题思路）分工。
+       * 2026-12 起两者已拆分：stem_plain 只放题干转写，思路文本存 hint。
+       * 这里仅兜底——若 stem_plain 仍为空或含 $，按 stem 去 $ 派生并告警。
        */
       const plainBad = !q.stem_plain || String(q.stem_plain).includes('$')
       if (plainBad) {
@@ -125,6 +124,10 @@ async function main() {
           .replace(/\*\*|__/g, '')
           .replace(/`/g, '')
         warn('W-PLAIN-DERIVED', qid, 'stem_plain 含 $ 或为空，已按 stem 派生纯文本')
+      }
+
+      if (!out.hint || !String(out.hint).trim()) {
+        warn('W-HINT-MISSING', qid, 'hint（解题思路）为空')
       }
 
       const labelsRaw = q.error_labels
