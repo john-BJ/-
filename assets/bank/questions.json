@@ -15669,7 +15669,7 @@
       },
       {
         "key": "B",
-        "text": "右支在 $y=1$ 上方递增，左支在 $y=-1$ 与 $x$ 轴之间递增，两处均为空心点"
+        "text": "右支在 $y=1$ 上方递增，左支在 $y=-1$ 与 $x$ 轴之间递减，两处均为空心点"
       },
       {
         "key": "C",
@@ -15687,7 +15687,7 @@
       }
     ],
     "answer": "B",
-    "analysis": "当 $x>0$ 时 $|x|=x$，$y=\\pi^{x}$，是过点 $(0,1)$ 的递增指数曲线，但 $x=0$ 不在定义域内，故在 $(0,1)$ 处挖去一点；当 $x<0$ 时 $|x|=-x$，$y=-\\pi^{x}$，随 $x$ 由 $-\\infty$ 增大到 $0$，$\\pi^{x}$ 由 $0$ 增到 $1$，$y$ 由 $0^{-}$ 减到 $-1$，且在 $x=0$ 处挖去 $(0,-1)$。合并后：右支在 $(0,1)$ 上方递增，左支在 $(-1,0)$ 内递增并趋近 $y=0$。选 B。易错：把左支写成 $y=\\pi^{x}$ 而漏掉负号（那样左右两支都为正）；或忽略 $x=0$ 处的两个空心点。",
+    "analysis": "当 $x>0$ 时 $|x|=x$，$y=\\pi^{x}$，是过点 $(0,1)$ 的递增指数曲线，但 $x=0$ 不在定义域内，故在 $(0,1)$ 处挖去一点；当 $x<0$ 时 $|x|=-x$，$y=-\\pi^{x}$，随 $x$ 由 $-\\infty$ 增大到 $0$，$\\pi^{x}$ 由 $0$ 增到 $1$，$y$ 由 $0^{-}$ 减到 $-1$，且在 $x=0$ 处挖去 $(0,-1)$。合并后：右支在 $(0,1)$ 上方递增，左支在 $(-1,0)$ 内递减，$x\\to-\\infty$ 时 $y\\to0^{-}$，$x\\to0^{-}$ 时 $y\\to-1$。选 B。易错：把左支写成 $y=\\pi^{x}$ 而漏掉负号（那样左右两支都为正）；或忽略 $x=0$ 处的两个空心点。",
     "error_labels": [
       "符号错误",
       "条件遗漏"
@@ -15739,7 +15739,7 @@
         {
           "node_id": "n3",
           "goal": "判断两支的单调性与范围",
-          "formula": "两支都递增，左支在 $(-1,0)$",
+          "formula": "右支递增，左支递减，左支值域 $(-1,0)$",
           "depends_on": [
             "n2"
           ],
@@ -15775,7 +15775,7 @@
         "latex": "y=\\pi^x"
       },
       {
-        "text": "$x<0$：$y=\\dfrac{-x\\pi^{x}}{x}=-\\pi^{x}$，递增，过空心点 $(0,-1)$。",
+        "text": "$x<0$：$y=\\dfrac{-x\\pi^{x}}{x}=-\\pi^{x}$，递减，过空心点 $(0,-1)$。",
         "latex": "y=-\\pi^x"
       },
       {
@@ -51806,7 +51806,7 @@
     ],
     "figures": [],
     "answer": "D",
-    "analysis": "$f(x+1)$ 为奇函数，故 $f(x)$ 关于点 $(1,0)$ 中心对称；$f(x-1)$ 为奇函数，故 $f(x)$ 关于点 $(-1,0)$ 中心对称。两个对称中心的横向距离为 2，故 $T=2\\times2=4$，C 中“$f(x+2)=f(x)$”不成立。又对称中心每个周期重复一次，$(-1,0)+4=(3,0)$ 也是对称中心，即 $f(x+3)$ 为奇函数，D 正确。A、B 都不能由两中心条件推出（例如 $f(x)=\\sin\\dfrac{\\pi x}{2}$ 满足条件但既非奇也非偶）。选 D。易错：把两中心的周期算成 $|1-(-1)|=2$；把“中心 (3,0)”与“关于 x=3 对称”混淆。",
+    "analysis": "$f(x+1)$ 为奇函数，故 $f(x)$ 关于点 $(1,0)$ 中心对称；$f(x-1)$ 为奇函数，故 $f(x)$ 关于点 $(-1,0)$ 中心对称。两个对称中心的横向距离为 2，故 $T=2\\times2=4$，C 中“$f(x+2)=f(x)$”不成立。又对称中心每个周期重复一次，$(-1,0)+4=(3,0)$ 也是对称中心，即 $f(x+3)$ 为奇函数，D 正确。A、B 都不能由两中心条件推出（如取 $f(x)$ 在 $[0,1)$ 上为 $x$、在 $[-1,0)$ 上为 $2x$，$f(\\pm1)=0$，再按中心对称与周期 $4$ 延拓，即满足题设但既非奇也非偶）。选 D。易错：把两中心的周期算成 $|1-(-1)|=2$；把“中心 (3,0)”与“关于 x=3 对称”混淆。",
     "error_labels": [
       "概念误用",
       "公式误用"
@@ -57862,12 +57862,12 @@
       "三个二次的关系"
     ],
     "question_type": "fill_blank",
-    "stem": "已知关于 $x$ 的一元二次不等式 $ax^{2}+bx+c<0$ 的解集为 $\\left(-\\dfrac{1}{2},-\\dfrac{1}{3}\\right)$，则关于 $x$ 的不等式 $bx^{2}-cx-a<0$ 的解集为 ____。",
+    "stem": "已知关于 $x$ 的一元二次不等式 $ax^{2}+bx+c<0$ 的解集为 $\\left(-\\dfrac{1}{2},-\\dfrac{1}{3}\\right)$，则关于 $x$ 的不等式 $bx^{2}+cx-a<0$ 的解集为 ____。",
     "stem_plain": "解集给的是两根，先用韦达定理把 b、c 都用 a 表示，再代进新不等式",
     "options": [],
     "figures": [],
     "answer": "\\left(-\\dfrac{6}{5},1\\right)",
-    "analysis": "由解集为 $\\left(-\\dfrac{1}{2},-\\dfrac{1}{3}\\right)$ 知 $a>0$，且 $-\\dfrac{1}{2},-\\dfrac{1}{3}$ 是 $ax^{2}+bx+c=0$ 的两根。由韦达定理：$x_{1}+x_{2}=-\\dfrac{5}{6}=-\\dfrac{b}{a}$，得 $b=\\dfrac{5}{6}a$；$x_{1}x_{2}=\\dfrac{1}{6}=\\dfrac{c}{a}$，得 $c=\\dfrac{1}{6}a$。代入所求不等式：$\\dfrac{5}{6}ax^{2}-\\dfrac{1}{6}ax-a<0$，两边除以 $\\dfrac{a}{6}>0$ 得 $5x^{2}-x-6<0$，即 $(5x+6)(x-1)<0$，解得 $-\\dfrac{6}{5}<x<1$。故解集为 $\\left(-\\dfrac{6}{5},1\\right)$。易错：忘记先由解集形状判断 $a>0$，导致后面除 $a$ 时不等号方向拿不准；或把新不等式的系数对应错（是 $b$、$-c$、$-a$，符号容易漏）。",
+    "analysis": "由解集为 $\\left(-\\dfrac{1}{2},-\\dfrac{1}{3}\\right)$ 知 $a>0$，且 $-\\dfrac{1}{2},-\\dfrac{1}{3}$ 是 $ax^{2}+bx+c=0$ 的两根。由韦达定理：$x_{1}+x_{2}=-\\dfrac{5}{6}=-\\dfrac{b}{a}$，得 $b=\\dfrac{5}{6}a$；$x_{1}x_{2}=\\dfrac{1}{6}=\\dfrac{c}{a}$，得 $c=\\dfrac{1}{6}a$。代入所求不等式：$\\dfrac{5}{6}ax^{2}+\\dfrac{1}{6}ax-a<0$，两边除以 $\\dfrac{a}{6}>0$ 得 $5x^{2}+x-6<0$，即 $(5x+6)(x-1)<0$，解得 $-\\dfrac{6}{5}<x<1$。故解集为 $\\left(-\\dfrac{6}{5},1\\right)$。易错：忘记先由解集形状判断 $a>0$，导致后面除 $a$ 时不等号方向拿不准；或把新不等式的系数对应错（是 $b$、$c$、$-a$，符号容易漏）。",
     "error_labels": [
       "概念误用",
       "计算失误"
@@ -57918,14 +57918,14 @@
         {
           "node_id": "n3",
           "goal": "代入新不等式并约去 a",
-          "formula": "$5x^{2}-x-6<0$",
+          "formula": "$5x^{2}+x-6<0$",
           "depends_on": [
             "n2"
           ],
           "common_errors": [
             "公式误用"
           ],
-          "pass_criteria": "系数对应 b、-c、-a，除以正数不变号",
+          "pass_criteria": "系数对应 b、c、-a，除以正数不变号",
           "common_errors_raw": [
             "formula_misuse"
           ]
@@ -57958,8 +57958,8 @@
         "latex": "b=\\dfrac{5}{6}a,\\ c=\\dfrac{1}{6}a"
       },
       {
-        "text": "代入得 $\\dfrac{5}{6}ax^{2}-\\dfrac{1}{6}ax-a<0$，即 $5x^{2}-x-6<0$。",
-        "latex": "5x^{2}-x-6<0"
+        "text": "代入得 $\\dfrac{5}{6}ax^{2}+\\dfrac{1}{6}ax-a<0$，即 $5x^{2}+x-6<0$。",
+        "latex": "5x^{2}+x-6<0"
       },
       {
         "text": "$(5x+6)(x-1)<0$，解集 $\\left(-\\dfrac{6}{5},1\\right)$。",
@@ -68176,8 +68176,8 @@
     "stem_plain": "已知集合 A=\\{x\\in R|x^{2}+3x\\le0\\}，集合 B=\\{x\\in R|x^{2}+ax+a\\le0\\}．\n（1）若 a=-\\dfrac12，求 \\complement_{R}B；\n（2）若 A\\cup B=A，求实数 a 的取值范围．",
     "options": [],
     "figures": [],
-    "answer": "(-\\infty,-\\dfrac12)\\cup(1,+\\infty),\\ \\left(0,\\dfrac92\\right]",
-    "analysis": "（1）$A=[-3,0]$。$a=-\\dfrac12$ 时 $B$ 由 $x^{2}-\\dfrac12x-\\dfrac12\\le0$ 给出，即 $2x^{2}-x-1\\le0$，$(2x+1)(x-1)\\le0$，$B=\\left[-\\dfrac12,1\\right]$，故 $\\complement_{R}B=\\left(-\\infty,-\\dfrac12\\right)\\cup(1,+\\infty)$。\n（2）$A\\cup B=A$ 即 $B\\subseteq A$。① $\\Delta=a^{2}-4a<0$ 即 $0<a<4$ 时 $B=\\varnothing\\subseteq A$，符合。② $\\Delta\\ge0$ 即 $a\\le0$ 或 $a\\ge4$ 时 $B$ 非空，要使 $B\\subseteq[-3,0]$，需对称轴 $-\\dfrac a2\\in[-3,0]$（得 $0\\le a\\le6$）、$f(0)=a\\ge0$、$f(-3)=9-3a+a\\ge0$（得 $a\\le\\dfrac92$），合并得 $4\\le a\\le\\dfrac92$。综上 $a\\in\\left(0,\\dfrac92\\right]$。",
+    "answer": "(-\\infty,-\\dfrac12)\\cup(1,+\\infty),\\ \\left[0,\\dfrac92\\right]",
+    "analysis": "（1）$A=[-3,0]$。$a=-\\dfrac12$ 时 $B$ 由 $x^{2}-\\dfrac12x-\\dfrac12\\le0$ 给出，即 $2x^{2}-x-1\\le0$，$(2x+1)(x-1)\\le0$，$B=\\left[-\\dfrac12,1\\right]$，故 $\\complement_{R}B=\\left(-\\infty,-\\dfrac12\\right)\\cup(1,+\\infty)$。\n（2）$A\\cup B=A$ 即 $B\\subseteq A$。① $\\Delta=a^{2}-4a<0$ 即 $0<a<4$ 时 $B=\\varnothing\\subseteq A$，符合。② $\\Delta\\ge0$ 即 $a\\le0$ 或 $a\\ge4$ 时 $B$ 非空，要使 $B\\subseteq[-3,0]$，需对称轴 $-\\dfrac a2\\in[-3,0]$（得 $0\\le a\\le6$）、$f(0)=a\\ge0$、$f(-3)=9-3a+a\\ge0$（得 $a\\le\\dfrac92$），取交得 $a=0$ 或 $4\\le a\\le\\dfrac92$（$a=0$ 时 $B=\\{0\\}\\subseteq A$ 成立）。综上 $a\\in\\left[0,\\dfrac92\\right]$。",
     "error_labels": [
       "条件遗漏",
       "概念误用",
@@ -68259,7 +68259,7 @@
         {
           "node_id": "n5",
           "goal": "解得交集并汇总结论",
-          "formula": "$\\left(0,\\dfrac92\\right]$",
+          "formula": "$\\left[0,\\dfrac92\\right]$",
           "depends_on": [
             "n4"
           ],
@@ -68272,7 +68272,7 @@
           ]
         }
       ],
-      "answer": "(-\\infty,-\\dfrac12)\\cup(1,+\\infty),\\ \\left(0,\\dfrac92\\right]"
+      "answer": "(-\\infty,-\\dfrac12)\\cup(1,+\\infty),\\ \\left[0,\\dfrac92\\right]"
     },
     "full_derivation": [
       {
@@ -68288,8 +68288,8 @@
         "latex": "-3\\le-\\dfrac a2\\le0"
       },
       {
-        "text": "合并得 $4\\le a\\le\\dfrac92$，与空集情形合并为 $a\\in\\left(0,\\dfrac92\\right]$。",
-        "latex": "a\\in\\left(0,\\dfrac92\\right]"
+        "text": "合并得 $a=0$ 或 $4\\le a\\le\\dfrac92$，与空集情形合并为 $a\\in\\left[0,\\dfrac92\\right]$。",
+        "latex": "a\\in\\left[0,\\dfrac92\\right]"
       }
     ],
     "review_status": "new",
@@ -68615,8 +68615,8 @@
       "组合计数"
     ],
     "question_type": "fill_blank",
-    "stem": "给定集合 $S=\\{1,2,3,4,5,6,7,8\\}$，对于 $x\\in S$，如果 $x+1\\notin S$，$x-1\\notin S$，那么 $x$ 是 $S$ 的一个“好元素”，由 $S$ 的 $3$ 个元素构成的所有集合中，不含“好元素”的集合共有 ______ 个．",
-    "stem_plain": "给定集合 S=\\{1,2,3,4,5,6,7,8\\}，对于 x\\in S，如果 x+1\\notin S，x-1\\notin S，那么 x 是 S 的一个“好元素”，由 S 的 3 个元素构成的所有集合中，不含“好元素”的集合共有  个．",
+    "stem": "给定集合 $S=\\{1,2,3,4,5,6,7,8\\}$，对于 $S$ 的任一三元子集 $T$ 及 $x\\in T$，如果 $x+1\\notin T$，$x-1\\notin T$，那么称 $x$ 是 $T$ 的一个“好元素”，由 $S$ 的 $3$ 个元素构成的所有三元子集 $T$ 中，不含“好元素”的集合共有 ______ 个．",
+    "stem_plain": "给定集合 S=\\{1,2,3,4,5,6,7,8\\}，对于 S 的任一三元子集 T 及 x\\in T，如果 x+1\\notin T，x-1\\notin T，那么称 x 是 T 的一个“好元素”，由 S 的 3 个元素构成的所有三元子集 T 中，不含“好元素”的集合共有  个．",
     "options": [],
     "figures": [],
     "answer": "6",
@@ -78401,7 +78401,7 @@
     "options": [],
     "figures": [],
     "answer": "-\\dfrac{\\sqrt5}{5}",
-    "analysis": "由 $\\theta$ 为第二象限角得 $\\dfrac{\\pi}{2}+2k\\pi<\\theta<\\pi+2k\\pi$，故 $\\dfrac{3\\pi}{4}+2k\\pi<\\theta+\\dfrac{\\pi}{4}<\\dfrac{5\\pi}{4}+2k\\pi$，即 $\\theta+\\dfrac{\\pi}{4}$ 在第三象限或第四象限。又 $\\tan\\left(\\theta+\\dfrac{\\pi}{4}\\right)=\\dfrac12>0$，正切为正说明角在第一或第三象限，两者取交得 $\\theta+\\dfrac{\\pi}{4}$ 在第三象限。画直角三角形：对边 1、邻边 2、斜边 $\\sqrt5$，则 $\\sin\\left(\\theta+\\dfrac{\\pi}{4}\\right)=-\\dfrac{1}{\\sqrt5}=-\\dfrac{\\sqrt5}{5}$。易错：漏掉用 tan 的符号缩小象限而默认第一象限，得 $\\dfrac{\\sqrt5}{5}$；或把范围算成 $\\left(\\dfrac{\\pi}{4},\\dfrac{3\\pi}{4}\\right)$。",
+    "analysis": "由 $\\theta$ 为第二象限角得 $\\dfrac{\\pi}{2}+2k\\pi<\\theta<\\pi+2k\\pi$，故 $\\dfrac{3\\pi}{4}+2k\\pi<\\theta+\\dfrac{\\pi}{4}<\\dfrac{5\\pi}{4}+2k\\pi$，即 $\\theta+\\dfrac{\\pi}{4}$ 在第二象限或第三象限。又 $\\tan\\left(\\theta+\\dfrac{\\pi}{4}\\right)=\\dfrac12>0$，正切为正说明角在第一或第三象限，两者取交得 $\\theta+\\dfrac{\\pi}{4}$ 在第三象限。画直角三角形：对边 1、邻边 2、斜边 $\\sqrt5$，则 $\\sin\\left(\\theta+\\dfrac{\\pi}{4}\\right)=-\\dfrac{1}{\\sqrt5}=-\\dfrac{\\sqrt5}{5}$。易错：漏掉用 tan 的符号缩小象限而默认第一象限，得 $\\dfrac{\\sqrt5}{5}$；或把范围算成 $\\left(\\dfrac{\\pi}{4},\\dfrac{3\\pi}{4}\\right)$。",
     "error_labels": [
       "条件遗漏",
       "符号错误"
@@ -91436,7 +91436,7 @@
       }
     ],
     "answer": "\\sqrt{3}",
-    "analysis": "正切函数在相邻两条渐近线之间是完整一支，图中相邻零点 $\\dfrac{\\pi}{8}$ 与 $\\dfrac{3\\pi}{8}$ 之间的间距是半个周期：$\\dfrac{T}{2}=\\dfrac{3\\pi}{8}-\\dfrac{\\pi}{8}=\\dfrac{\\pi}{4}$，故 $T=\\dfrac{\\pi}{2}=\\dfrac{\\pi}{\\omega}$，得 $\\omega=2$。又 $f\\left(\\dfrac{3\\pi}{8}\\right)=0$ 给 $2\\cdot\\dfrac{3\\pi}{8}+\\varphi=k\\pi$，即 $\\varphi=k\\pi-\\dfrac{3\\pi}{4}$，由 $|\\varphi|<\\dfrac{\\pi}{2}$ 取 $\\varphi=\\dfrac{\\pi}{4}$。由图知 $f(0)=A\\tan\\dfrac{\\pi}{4}=A=1$，故 $f(x)=\\tan\\left(2x+\\dfrac{\\pi}{4}\\right)$，$f\\left(\\dfrac{\\pi}{24}\\right)=\\tan\\left(\\dfrac{\\pi}{12}+\\dfrac{\\pi}{4}\\right)=\\tan\\dfrac{\\pi}{3}=\\sqrt{3}$。易错：把正切周期写成 $\\dfrac{2\\pi}{\\omega}$；由 $\\varphi=k\\pi-\\dfrac{3\\pi}{4}$ 取 $\\varphi=-\\dfrac{3\\pi}{4}$ 而超出范围。",
+    "analysis": "正切函数在相邻两条渐近线之间是完整一支，图中 $x=\\dfrac{\\pi}{8}$ 处为渐近线、$x=\\dfrac{3\\pi}{8}$ 处为零点，二者相距半个周期：$\\dfrac{T}{2}=\\dfrac{3\\pi}{8}-\\dfrac{\\pi}{8}=\\dfrac{\\pi}{4}$，故 $T=\\dfrac{\\pi}{2}=\\dfrac{\\pi}{\\omega}$，得 $\\omega=2$。又 $f\\left(\\dfrac{3\\pi}{8}\\right)=0$ 给 $2\\cdot\\dfrac{3\\pi}{8}+\\varphi=k\\pi$，即 $\\varphi=k\\pi-\\dfrac{3\\pi}{4}$，由 $|\\varphi|<\\dfrac{\\pi}{2}$ 取 $\\varphi=\\dfrac{\\pi}{4}$。由图知 $f(0)=A\\tan\\dfrac{\\pi}{4}=A=1$，故 $f(x)=\\tan\\left(2x+\\dfrac{\\pi}{4}\\right)$，$f\\left(\\dfrac{\\pi}{24}\\right)=\\tan\\left(\\dfrac{\\pi}{12}+\\dfrac{\\pi}{4}\\right)=\\tan\\dfrac{\\pi}{3}=\\sqrt{3}$。易错：把正切周期写成 $\\dfrac{2\\pi}{\\omega}$；由 $\\varphi=k\\pi-\\dfrac{3\\pi}{4}$ 取 $\\varphi=-\\dfrac{3\\pi}{4}$ 而超出范围。",
     "error_labels": [
       "公式误用",
       "条件遗漏",
@@ -91459,7 +91459,7 @@
       "nodes": [
         {
           "node_id": "n1",
-          "goal": "由零点间距求正切周期",
+          "goal": "由零点与相邻渐近线的间距求正切周期",
           "formula": "$T=\\dfrac{\\pi}{2}$",
           "depends_on": [],
           "common_errors": [
@@ -91520,7 +91520,7 @@
     },
     "full_derivation": [
       {
-        "text": "图中相邻零点 $\\dfrac{\\pi}{8}$ 与 $\\dfrac{3\\pi}{8}$ 相距 $\\dfrac{\\pi}{4}$，为半个周期，故 $T=\\dfrac{\\pi}{2}$，$\\omega=2$。",
+        "text": "图中 $x=\\dfrac{\\pi}{8}$ 为渐近线、$x=\\dfrac{3\\pi}{8}$ 为零点，二者相距 $\\dfrac{\\pi}{4}$，恰为半个周期，故 $T=\\dfrac{\\pi}{2}$，$\\omega=2$。",
         "latex": "\\frac{T}{2}=\\frac{\\pi}{4},\\ \\omega=2"
       },
       {
@@ -91567,7 +91567,7 @@
       }
     ],
     "answer": "2",
-    "analysis": "由图读出 $f\\left(\\dfrac{\\pi}{3}\\right)=0$ 且 $\\dfrac{13\\pi}{12}$ 处也为零，结合图象可得周期 $T=\\pi$，$\\omega=2$；再由 $f\\left(\\dfrac{\\pi}{3}\\right)=0$ 取 $\\varphi=-\\dfrac{\\pi}{6}$，得 $f(x)=2\\cos\\left(2x-\\dfrac{\\pi}{6}\\right)$。计算两个常数：$f\\left(\\dfrac{4\\pi}{3}\\right)=2\\cos\\left(\\dfrac{8\\pi}{3}-\\dfrac{\\pi}{6}\\right)=2\\cos\\dfrac{\\pi}{2}=0$；$f\\left(-\\dfrac{7\\pi}{4}\\right)=f\\left(\\dfrac{\\pi}{4}\\right)=2\\cos\\left(\\dfrac{\\pi}{2}-\\dfrac{\\pi}{6}\\right)=2\\cos\\dfrac{\\pi}{3}=1$。于是条件化为 $(f(x)-1)f(x)>0$，即 $f(x)<0$ 或 $f(x)>1$。逐个检验正整数：$x=1$ 时 $2-\\dfrac{\\pi}{6}\\approx1.48$，$\\cos\\approx0.09$，$f(x)\\approx0.19\\in(0,1)$，不满足；$x=2$ 时 $4-\\dfrac{\\pi}{6}\\approx3.48$，$\\cos\\approx-0.94$，$f(x)<0$，满足。故最小正整数为 $2$。易错：由 $f\\left(\\dfrac{4\\pi}{3}\\right)$ 求值出错，误以为非零；把不等式解成 $0<f(x)<1$；忘记先化简 $f\\left(-\\dfrac{7\\pi}{4}\\right)$ 而直接代入大角。",
+    "analysis": "由图读出 $f\\left(\\dfrac{\\pi}{3}\\right)=0$（该处图象下降），且 $x=\\dfrac{13\\pi}{12}$ 处取得最大值 $2$；零点到相邻最大值点相距 $\\dfrac{3T}{4}=\\dfrac{13\\pi}{12}-\\dfrac{\\pi}{3}=\\dfrac{3\\pi}{4}$，得 $T=\\pi$，$\\omega=2$；再由 $f\\left(\\dfrac{\\pi}{3}\\right)=0$ 取 $\\varphi=-\\dfrac{\\pi}{6}$，得 $f(x)=2\\cos\\left(2x-\\dfrac{\\pi}{6}\\right)$。计算两个常数：$f\\left(\\dfrac{4\\pi}{3}\\right)=2\\cos\\left(\\dfrac{8\\pi}{3}-\\dfrac{\\pi}{6}\\right)=2\\cos\\dfrac{\\pi}{2}=0$；$f\\left(-\\dfrac{7\\pi}{4}\\right)=f\\left(\\dfrac{\\pi}{4}\\right)=2\\cos\\left(\\dfrac{\\pi}{2}-\\dfrac{\\pi}{6}\\right)=2\\cos\\dfrac{\\pi}{3}=1$。于是条件化为 $(f(x)-1)f(x)>0$，即 $f(x)<0$ 或 $f(x)>1$。逐个检验正整数：$x=1$ 时 $2-\\dfrac{\\pi}{6}\\approx1.48$，$\\cos\\approx0.09$，$f(x)\\approx0.19\\in(0,1)$，不满足；$x=2$ 时 $4-\\dfrac{\\pi}{6}\\approx3.48$，$\\cos\\approx-0.94$，$f(x)<0$，满足。故最小正整数为 $2$。易错：由 $f\\left(\\dfrac{4\\pi}{3}\\right)$ 求值出错，误以为非零；把不等式解成 $0<f(x)<1$；忘记先化简 $f\\left(-\\dfrac{7\\pi}{4}\\right)$ 而直接代入大角。",
     "error_labels": [
       "审题偏差",
       "条件遗漏",
@@ -91596,7 +91596,7 @@
           "common_errors": [
             "审题偏差"
           ],
-          "pass_criteria": "周期为 π，零点 π/3",
+          "pass_criteria": "周期为 π，零点 π/3、最大值点 13π/12",
           "common_errors_raw": [
             "reading_error"
           ]
