@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Icon } from './Icons'
 
 export function Badge({
   children,
@@ -58,7 +59,7 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
         return (
           <div key={label} style={{ display: 'contents' }}>
             <div className={`step ${state}`}>
-              <span className="step-dot">{i < current ? '✓' : i + 1}</span>
+              <span className="step-dot">{i < current ? <Icon name="check" size={13} strokeWidth={2.4} /> : i + 1}</span>
               <span className="step-label">{label}</span>
             </div>
             {i < steps.length - 1 && <span className={`step-line ${i < current ? 'done' : ''}`} />}
