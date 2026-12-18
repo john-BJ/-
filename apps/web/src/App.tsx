@@ -18,8 +18,18 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { TermsGate } from './components/TermsGate'
 import { useLayoutTier } from './features/responsive/useLayoutTier'
 import { Badge, Banner, Spinner, Stepper } from './components/ui'
+import { Icon, type IconName } from './components/Icons'
 
 const STEPS = ['拍照上传', '双通道识别', '回显确认', '首次批改']
+
+const NAV: { key: string; label: string; icon: IconName; path: string }[] = [
+  { key: 'flow', label: '批改台', icon: 'pen', path: '/flow' },
+  { key: 'ledger', label: '台账', icon: 'book', path: '/ledger' },
+  { key: 'review', label: '今日复习', icon: 'calendar', path: '/review' },
+  { key: 'bank', label: '知识脉络', icon: 'network', path: '/bank' },
+]
+
+const FOOTNOTE = '拍照录入 → 双通道识别 → 回显确认 → 定位批改 → 艾宾浩斯复习 → 费曼两轮重讲 → PDF 归档'
 
 export default function App() {
   useLayoutTier()
@@ -114,8 +124,8 @@ export default function App() {
           <div className="brand">
             <span className="brand-mark">错</span>
             <div className="brand-text">
-              <h1>错题本 · 费曼融合</h1>
-              <p>V4 · 诊断 + 掌握度验证</p>
+              <h1>错题本</h1>
+              <p>费曼学习法 · 错题闭环</p>
             </div>
           </div>
           <span className={`mode-chip${state.meta?.is_mock ? '' : ' live'}`} style={{ marginLeft: 'auto' }}>
@@ -126,9 +136,7 @@ export default function App() {
         <main className="shell">
           <LoginView onAuthed={setUser} />
         </main>
-        <footer className="footnote">
-          V4：①拍照 → ②双通道识别 → ②b回显确认 → ③定位 → ④首次批改 → ⑤复习判题 → ⑥费曼两轮 → ⑦PDF
-        </footer>
+        <footer className="footnote">{FOOTNOTE}</footer>
       </>
     )
   }
@@ -148,24 +156,23 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark">错</span>
           <div className="brand-text">
-            <h1>错题本 · 费曼融合</h1>
-            <p>V4 · 诊断 + 掌握度验证</p>
+            <h1>错题本</h1>
+            <p>费曼学习法 · 错题闭环</p>
           </div>
         </div>
 
-        <nav className="tabs" role="tablist">
-          <button aria-selected={tab === 'flow'} onClick={() => guard(() => navigate('/flow'))}>
-            批改台
-          </button>
-          <button aria-selected={tab === 'ledger'} onClick={() => guard(() => navigate('/ledger'))}>
-            台账
-          </button>
-          <button aria-selected={tab === 'review'} onClick={() => guard(() => navigate('/review'))}>
-            今日复习
-          </button>
-          <button aria-selected={tab === 'bank'} onClick={() => guard(() => navigate('/bank'))}>
-            知识脉络
-          </button>
+        <nav className="tabs desktop-tabs" role="tablist" aria-label="主导航">
+          {NAV.map((item) => (
+            <button
+              key={item.key}
+              role="tab"
+              aria-selected={tab === item.key}
+              onClick={() => guard(() => navigate(item.path))}
+            >
+              <Icon name={item.icon} size={15} />
+              {item.label}
+            </button>
+          ))}
         </nav>
 
         <span className={`mode-chip${state.meta?.is_mock ? '' : ' live'}`} title={state.meta?.mode.provider}>
@@ -173,11 +180,27 @@ export default function App() {
           {state.meta ? (state.meta.is_mock ? '演示模式' : '真实模型') : '连接中'}
         </span>
 
-        <button className="user-chip" onClick={() => setSettingsOpen(true)} title="账号与设置">
+        <button className="user-chip" onClick={() => setSettingsOpen(true)} title="账号与设置" aria-label="账号与设置">
           <span className="avatar-sm">{user.display_name.slice(0, 1)}</span>
           <span className="user-name">{user.display_name}</span>
         </button>
       </header>
+
+      <nav className="mobile-tabbar" role="tablist" aria-label="主导航">
+        {NAV.map((item) => (
+          <button
+            key={item.key}
+            role="tab"
+            aria-selected={tab === item.key}
+            onClick={() => guard(() => navigate(item.path))}
+          >
+            <span className="mobile-tab-icon">
+              <Icon name={item.icon} size={20} />
+            </span>
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
 
       <main className="shell">
         {state.sessionError && <Banner tone="err">服务端连接失败：{state.sessionError}</Banner>}
@@ -278,7 +301,7 @@ export default function App() {
                   <i style={{ width: `${state.task?.progress ?? 20}%` }} />
                 </div>
                 <div className="hint">
-                  <Spinner /> 已确认 v{state.confirm?.version ?? 1}
+                  <Spinner /> 已确认版本 v{state.confirm?.version ?? 1}，请保持页面打开
                 </div>
               </div>
             )}
@@ -301,9 +324,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="footnote">
-        V4 范围：①拍照 → ②双通道识别 → ②b回显确认 → ③定位 → ④首次批改 → ⑤艾宾浩斯复习与分步判题 → ⑥费曼两轮 → ⑦PDF
-      </footer>
+      <footer className="footnote">{FOOTNOTE}</footer>
 
       <SettingsPanel
         open={settingsOpen}

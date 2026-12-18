@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FlowApi } from '../store/useFlow'
 import { ImageStage, type StageBox } from '../components/ImageStage'
 import { StepCard } from '../components/StepCard'
-import { Badge, Banner, PanelHead } from '../components/ui'
+import { Badge, Banner } from '../components/ui'
+import { Icon } from '../components/Icons'
 
 export function ConfirmView({ flow }: { flow: FlowApi }) {
   const { state, unresolvedConflicts, canConfirm } = flow
@@ -19,11 +20,19 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
     if (first) setActiveKey(first.key)
   }, [activeKey, state.steps])
 
+  // 进入确认页从顶部开始看（手机上避免继承框选页的滚动位置）
   useEffect(() => {
-    if (!activeKey) return
-    const el = document.querySelector(`[data-step-key="${activeKey}"]`)
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [activeKey])
+    window.scrollTo(0, 0)
+  }, [])
+
+  /** 只有用户主动定位（点图上的框、点「去裁定」）才滚动，进入页面时不自动跳走 */
+  function selectStep(key: string, scroll = false) {
+    setActiveKey(key)
+    if (!scroll) return
+    window.requestAnimationFrame(() => {
+      document.querySelector(`[data-step-key="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
+  }
 
   const boxes: StageBox[] = useMemo(
     () =>
@@ -41,9 +50,39 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
 
   const imgW = state.uploadMeta?.width ?? 1000
   const imgH = state.uploadMeta?.height ?? 1400
+  const titleConflict = state.steps.find((s) => s.included && s.conflict && !s.resolvedChoice)
 
   return (
     <>
+      <div className="confirm-head">
+        <div className="confirm-head-title">
+          <div className="eyebrow">STEP 02 · 回显确认</div>
+          <h2>核对识别结果，再进入批改</h2>
+          <p>对照原图核对识别出的每一步：改文字、改公式、拆分合并、划掉写废的步骤。确认之前识别结果不生效。</p>
+        </div>
+        <div className="confirm-head-stats">
+          <span className="confirm-stat">
+            <b>{included.length}</b> 步计入
+          </span>
+          <span className={`confirm-stat${conflicts.length && unresolvedConflicts.length ? ' warn' : ''}`}>
+            <b>{unresolvedConflicts.length}</b> 处待裁定
+          </span>
+        </div>
+      </div>
+      {titleConflict && (
+        <div className="conflict-alert" role="alert">
+          <Icon name="alert" size={17} />
+          <span>
+            第 {titleConflict.idx} 步两个识别通道读数不一致，需要你点选正确的那一条。
+          </span>
+          <button
+            className="btn btn-sm"
+            onClick={() => selectStep(titleConflict.key, true)}
+          >
+            去裁定
+          </button>
+        </div>
+      )}
       <div className="confirm-grid">
         <div className="stage-col">
           <ImageStage
@@ -52,7 +91,7 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             height={imgH}
             boxes={boxes}
             activeKey={activeKey}
-            onSelect={setActiveKey}
+            onSelect={(key) => selectStep(key, true)}
           />
 
           <div className="meta-strip" style={{ marginTop: 10 }}>
@@ -88,8 +127,10 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
         </div>
 
         <div className="steps-col">
-          <div className="steps-head">
-            <PanelHead eyebrow="Step 2b" title="②b 回显确认" sub="全链路仅此一次人工确认" />
+          <div className="steps-summary">
+            <div className="steps-summary-title">
+              <Icon name="listChecks" size={16} /> 识别出的步骤
+            </div>
             <div className="row">
               <Badge tone="neutral">{included.length} 步计入</Badge>
               {conflicts.length > 0 && (
@@ -99,11 +140,6 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
               )}
             </div>
           </div>
-
-          <Banner tone="info">
-            左边原图、右边识别文本。逐条核对：可直接改文字、改公式、拆分/合并/重排、把写废的步骤划掉。
-            <strong>确认之前，识别结果不生效。</strong>
-          </Banner>
 
           {state.recognition?.meta.warnings.map((w, i) => (
             <Banner key={i} tone="warn">
@@ -134,7 +170,7 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
               position={i + 1}
               active={s.key === activeKey}
               isLast={i === state.steps.length - 1}
-              onFocusStep={() => setActiveKey(s.key)}
+              onFocusStep={() => selectStep(s.key)}
               onText={(v) => flow.updateText(s.key, v)}
               onLatex={(v) => flow.updateLatex(s.key, v)}
               onMove={(d) => flow.moveStep(s.key, d)}
@@ -181,7 +217,7 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
           <div className="actionbar">
             <div style={{ flex: 1, minWidth: 180 }}>
               <div className="hint">
-                确认后生成 ConfirmedSolution v1，带确认时间戳；下游批改只认这份数据。
+                <Icon name="lock" size={13} /> 确认后将生成不可篡改的确认记录，后续批改只以这份内容为准。
               </div>
               {unresolvedConflicts.length > 0 && (
                 <div className="hint" style={{ color: 'var(--warn)' }}>
@@ -214,7 +250,7 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             ? `还有 ${unresolvedConflicts.length} 处冲突未裁定`
             : included.length === 0
               ? '至少保留 1 个步骤'
-              : '确认后生成 ConfirmedSolution v1'}
+              : '确认后开始定位与批改'}
         </div>
         <button
           className="btn btn-primary"
