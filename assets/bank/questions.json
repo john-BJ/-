@@ -259,7 +259,7 @@
         "latex": "\\dfrac{m^{2}+n^{2}}{mn}=\\dfrac{(m+n)^{2}-2mn}{mn}"
       },
       {
-        "text": "代入，代入化简得结果，代入化简得结果",
+        "text": "代入",
         "latex": "\\dfrac{9+2}{-1}=-11"
       }
     ],
@@ -363,7 +363,7 @@
         "latex": "x^{3}+\\dfrac{1}{x^{3}}=\\left(x+\\dfrac{1}{x}\\right)^{3}-3\\left(x+\\dfrac{1}{x}\\right)"
       },
       {
-        "text": "代入，代入化简得结果，代入化简得结果",
+        "text": "代入",
         "latex": "3^{3}-3\\times 3=18"
       }
     ],
@@ -490,7 +490,7 @@
         "latex": "t=x^{2}+x:\\ t^{2}-8t+12=(t-2)(t-6)"
       },
       {
-        "text": "双十字，代入化简得结果，代入化简得结果",
+        "text": "双十字",
         "latex": "6x^{2}-13xy+2y^{2}+16x+y-6=(x-2y+3)(6x-y-2)"
       },
       {
@@ -611,7 +611,7 @@
         "latex": "(2x-3)(x+4)=0"
       },
       {
-        "text": "两根为，代入化简得结果，代入化简得结果",
+        "text": "两根为",
         "latex": "x=-4,\\quad x=\\dfrac{3}{2}"
       },
       {
@@ -836,7 +836,7 @@
         "latex": "\\Delta=0,\\ x=1"
       },
       {
-        "text": "对称轴，代入化简得结果，代入化简得结果",
+        "text": "对称轴",
         "latex": "-\\dfrac{a+1}{2}=1\\Rightarrow a=-3"
       },
       {
@@ -965,7 +965,7 @@
         "latex": "k^{2}-8k<0\\Rightarrow 0<k<8"
       },
       {
-        "text": "合并，代入化简得结果，代入化简得结果",
+        "text": "合并",
         "latex": "0\\leq k<8"
       }
     ],
@@ -1065,7 +1065,7 @@
         "latex": "x_{2}-x_{1}=6"
       },
       {
-        "text": "韦达，代入化简得结果，代入化简得结果",
+        "text": "韦达",
         "latex": "x_{1}+x_{2}=2,\\quad x_{1}x_{2}=c"
       },
       {
@@ -1198,7 +1198,7 @@
         "latex": "\\dfrac{2}{a}<1"
       },
       {
-        "text": "取中间，代入化简得结果，代入化简得结果",
+        "text": "取中间",
         "latex": "x\\in\\left[\\dfrac{2}{a},1\\right]"
       }
     ],
@@ -1298,11 +1298,11 @@
         "latex": "(x+3)(x-1)<0"
       },
       {
-        "text": "两根为，代入化简得结果，代入化简得结果",
+        "text": "两根为",
         "latex": "x=-3,\\quad x=1"
       },
       {
-        "text": "取中间，代入化简得结果，代入化简得结果",
+        "text": "取中间",
         "latex": "x\\in(-3,1)"
       }
     ],
@@ -1415,15 +1415,15 @@
     },
     "full_derivation": [
       {
-        "text": "移项，代入化简得结果，代入化简得结果",
+        "text": "移项",
         "latex": "\\dfrac{3x-1}{2-x}-1\\geq 0"
       },
       {
-        "text": "通分，代入化简得结果，代入化简得结果",
+        "text": "通分",
         "latex": "\\dfrac{4x-3}{2-x}\\geq 0"
       },
       {
-        "text": "化整式，代入化简得结果，代入化简得结果",
+        "text": "化整式",
         "latex": "(4x-3)(2-x)\\geq 0,\\ x\\neq 2"
       },
       {
@@ -1796,7 +1796,7 @@
         "latex": "a<0,\\ \\dfrac{b}{a}=2"
       },
       {
-        "text": "代入，代入化简得结果，代入化简得结果",
+        "text": "代入",
         "latex": "\\dfrac{a(x+2)}{(x-6)(x+1)}\\geq 0"
       },
       {
@@ -1804,7 +1804,7 @@
         "latex": "\\dfrac{x+2}{(x-6)(x+1)}\\leq 0"
       },
       {
-        "text": "穿根，代入化简得结果，代入化简得结果",
+        "text": "穿根",
         "latex": "x\\leq-2\\ \\text{或}\\ -1<x<6"
       }
     ],
@@ -1900,7 +1900,7 @@
     },
     "full_derivation": [
       {
-        "text": "试根，代入化简得结果，代入化简得结果",
+        "text": "试根",
         "latex": "x=-1"
       },
       {
@@ -1912,7 +1912,7 @@
         "latex": "x+1<0"
       },
       {
-        "text": "解集，代入化简得结果，代入化简得结果",
+        "text": "解集",
         "latex": "(-\\infty,-1)"
       }
     ],
@@ -2008,15 +2008,15 @@
     },
     "full_derivation": [
       {
-        "text": "试根，代入化简得结果，代入化简得结果",
+        "text": "试根",
         "latex": "x=-1"
       },
       {
-        "text": "分解，代入化简得结果，代入化简得结果",
+        "text": "分解",
         "latex": "(x+1)(x+2)(x+4)\\geq 0"
       },
       {
-        "text": "穿根，代入化简得结果，代入化简得结果",
+        "text": "穿根",
         "latex": "-4\\leq x\\leq -2\\ \\text{或}\\ x\\geq -1"
       }
     ],
@@ -2112,15 +2112,15 @@
     },
     "full_derivation": [
       {
-        "text": "试根，代入化简得结果，代入化简得结果",
+        "text": "试根",
         "latex": "x=1"
       },
       {
-        "text": "分解，代入化简得结果，代入化简得结果",
+        "text": "分解",
         "latex": "(x-1)(2x+1)(x+2)>0"
       },
       {
-        "text": "穿根，代入化简得结果，代入化简得结果",
+        "text": "穿根",
         "latex": "-2<x<-\\dfrac{1}{2}\\ \\text{或}\\ x>1"
       }
     ],
@@ -2361,15 +2361,15 @@
         "latex": "|2x-1|<2,\\quad |2x-1|\\geq 1"
       },
       {
-        "text": "前者，代入化简得结果，代入化简得结果",
+        "text": "前者",
         "latex": "-\\dfrac{1}{2}<x<\\dfrac{3}{2}"
       },
       {
-        "text": "后者，代入化简得结果，代入化简得结果",
+        "text": "后者",
         "latex": "x\\leq 0\\ \\text{或}\\ x\\geq 1"
       },
       {
-        "text": "取交集，代入化简得结果，代入化简得结果",
+        "text": "取交集",
         "latex": "\\left(-\\dfrac{1}{2},0\\right]\\cup\\left[1,\\dfrac{3}{2}\\right)"
       }
     ],
@@ -2480,19 +2480,19 @@
     },
     "full_derivation": [
       {
-        "text": "零点，代入化简得结果，代入化简得结果",
+        "text": "零点",
         "latex": "x=-\\dfrac{3}{2}"
       },
       {
-        "text": "右段，代入化简得结果，代入化简得结果",
+        "text": "右段",
         "latex": "x+|2x+3|=3x+3\\geq2"
       },
       {
-        "text": "左段，代入化简得结果，代入化简得结果",
+        "text": "左段",
         "latex": "x-(2x+3)=-x-3\\geq2"
       },
       {
-        "text": "合并，代入化简得结果，代入化简得结果",
+        "text": "合并",
         "latex": "x\\leq-5\\ \\text{或}\\ x\\geq-\\dfrac{1}{3}"
       }
     ],
@@ -2608,7 +2608,7 @@
         "latex": "-4<3x-b<4"
       },
       {
-        "text": "整理，代入化简得结果，代入化简得结果",
+        "text": "整理",
         "latex": "\\dfrac{b-4}{3}<x<\\dfrac{b+4}{3}"
       },
       {
@@ -2616,7 +2616,7 @@
         "latex": "0\\leq\\dfrac{b-4}{3}<1,\\quad 3<\\dfrac{b+4}{3}\\leq4"
       },
       {
-        "text": "取交集，代入化简得结果，代入化简得结果",
+        "text": "取交集",
         "latex": "5<b<7"
       }
     ],
@@ -2716,7 +2716,7 @@
         "latex": "(x+2)^{2}\\geq x^{2}"
       },
       {
-        "text": "展开，代入化简得结果，代入化简得结果",
+        "text": "展开",
         "latex": "x^{2}+4x+4\\geq x^{2}"
       },
       {
@@ -2956,11 +2956,11 @@
     },
     "full_derivation": [
       {
-        "text": "零点，代入化简得结果，代入化简得结果",
+        "text": "零点",
         "latex": "x=\\pm3"
       },
       {
-        "text": "中段，代入化简得结果，代入化简得结果",
+        "text": "中段",
         "latex": "(x+3)-(3-x)=2x>3"
       },
       {
@@ -2968,7 +2968,7 @@
         "latex": "x\\geq3,\\ x\\leq-3"
       },
       {
-        "text": "合并，代入化简得结果，代入化简得结果",
+        "text": "合并",
         "latex": "x>\\dfrac{3}{2}"
       }
     ],
@@ -3188,7 +3188,7 @@
         "latex": "-3>a"
       },
       {
-        "text": "即得到，代入化简得结果，代入化简得结果",
+        "text": "即得到",
         "latex": "a<-3"
       }
     ],
@@ -3299,19 +3299,19 @@
     },
     "full_derivation": [
       {
-        "text": "零点，代入化简得结果，代入化简得结果",
+        "text": "零点",
         "latex": "x=0,\\ x=\\dfrac{1}{2}"
       },
       {
-        "text": "右段，代入化简得结果，代入化简得结果",
+        "text": "右段",
         "latex": "3x-1>2\\Rightarrow x>1"
       },
       {
-        "text": "左段，代入化简得结果，代入化简得结果",
+        "text": "左段",
         "latex": "1-3x>2\\Rightarrow x<-\\dfrac{1}{3}"
       },
       {
-        "text": "合并，代入化简得结果，代入化简得结果",
+        "text": "合并",
         "latex": "x<-\\dfrac{1}{3}\\ \\text{或}\\ x>1"
       }
     ],
@@ -3422,19 +3422,19 @@
     },
     "full_derivation": [
       {
-        "text": "零点，代入化简得结果，代入化简得结果",
+        "text": "零点",
         "latex": "x=-\\dfrac{1}{2},\\ x=1"
       },
       {
-        "text": "中段，代入化简得结果，代入化简得结果",
+        "text": "中段",
         "latex": "1-x-(2x+1)>1\\Rightarrow x<-\\dfrac{1}{3}"
       },
       {
-        "text": "左段，代入化简得结果，代入化简得结果",
+        "text": "左段",
         "latex": "1-x+(2x+1)>1\\Rightarrow x>-1"
       },
       {
-        "text": "合并，代入化简得结果，代入化简得结果",
+        "text": "合并",
         "latex": "-1<x<-\\dfrac{1}{3}"
       }
     ],
@@ -3534,7 +3534,7 @@
         "latex": "(x+2)(x+a)\\leq0"
       },
       {
-        "text": "两根，代入化简得结果，代入化简得结果",
+        "text": "两根",
         "latex": "x_{1}=-2,\\quad x_{2}=-a"
       },
       {
@@ -3542,7 +3542,7 @@
         "latex": "a>2,\\ a=2,\\ a<2"
       },
       {
-        "text": "写解集，代入化简得结果，代入化简得结果",
+        "text": "写解集",
         "latex": "[-a,-2],\\ \\{-2\\},\\ [-2,-a]"
       }
     ],
@@ -3653,15 +3653,15 @@
     },
     "full_derivation": [
       {
-        "text": "移项，代入化简得结果，代入化简得结果",
+        "text": "移项",
         "latex": "ax^{2}+(a-2)x-2\\geq0"
       },
       {
-        "text": "分解，代入化简得结果，代入化简得结果",
+        "text": "分解",
         "latex": "(ax-2)(x+1)\\geq0"
       },
       {
-        "text": "两根，代入化简得结果，代入化简得结果",
+        "text": "两根",
         "latex": "\\dfrac{2}{a},\\ -1"
       },
       {
@@ -3776,15 +3776,15 @@
     },
     "full_derivation": [
       {
-        "text": "a=0，代入化简得结果，代入化简得结果",
+        "text": "a=0",
         "latex": "x<2"
       },
       {
-        "text": "a≠0，代入化简得结果，代入化简得结果",
+        "text": "a≠0",
         "latex": "(ax-2)(x-2)>0"
       },
       {
-        "text": "两根，代入化简得结果，代入化简得结果",
+        "text": "两根",
         "latex": "\\dfrac{2}{a},\\ 2"
       },
       {
@@ -3901,19 +3901,19 @@
     },
     "full_derivation": [
       {
-        "text": "a=0，代入化简得结果，代入化简得结果",
+        "text": "a=0",
         "latex": "x<2"
       },
       {
-        "text": "判别式，代入化简得结果，代入化简得结果",
+        "text": "判别式",
         "latex": "\\Delta=4-16a"
       },
       {
-        "text": "分界，代入化简得结果，代入化简得结果",
+        "text": "分界",
         "latex": "a=\\dfrac{1}{4}"
       },
       {
-        "text": "两根，代入化简得结果，代入化简得结果",
+        "text": "两根",
         "latex": "\\dfrac{1\\pm\\sqrt{1-4a}}{a}"
       }
     ],
@@ -4027,7 +4027,7 @@
     },
     "full_derivation": [
       {
-        "text": "把根号写成分数指数幂：，代入化简得结果",
+        "text": "把根号写成分数指数幂：",
         "latex": "3\\sqrt{3}=3^{3/2},\\quad 27=3^{3}"
       },
       {
@@ -4165,7 +4165,7 @@
         "latex": "\\sqrt[3]{(3-\\pi)^{3}}=3-\\pi"
       },
       {
-        "text": "把上面两式相加：，代入化简得结果",
+        "text": "把上面两式相加：",
         "latex": "(4-\\pi)+(3-\\pi)=7-2\\pi"
       }
     ],
@@ -4409,7 +4409,7 @@
         "latex": "t=x^{1/2}+x^{-1/2}"
       },
       {
-        "text": "把等式两边平方：，代入化简得结果",
+        "text": "把等式两边平方：",
         "latex": "t^{2}=x+2+x^{-1}=6"
       },
       {
@@ -4518,11 +4518,11 @@
     },
     "full_derivation": [
       {
-        "text": "先把已知式平方：，代入化简得结果",
+        "text": "先把已知式平方：",
         "latex": "(x+x^{-1})^{2}=x^{2}+2+x^{-2}=5"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "x+x^{-1}=\\pm\\sqrt{5}"
       },
       {
@@ -4530,7 +4530,7 @@
         "latex": "x^{3}+x^{-3}=(x+x^{-1})^{3}-3(x+x^{-1})"
       },
       {
-        "text": "分正负两种符号代入：，代入化简得结果",
+        "text": "分正负两种符号代入：",
         "latex": "x^{3}+x^{-3}=\\pm 2\\sqrt{5}"
       }
     ],
@@ -4663,15 +4663,15 @@
         "latex": "\\dfrac{m^{3/2}-m^{-3/2}}{m^{1/2}-m^{-1/2}}=\\dfrac{a^{3}-b^{3}}{a-b}"
       },
       {
-        "text": "由立方差公式约分得到：，代入化简得结果",
+        "text": "由立方差公式约分得到：",
         "latex": "\\dfrac{a^{3}-b^{3}}{a-b}=a^{2}+ab+b^{2}=m+1+m^{-1}"
       },
       {
-        "text": "又因为，代入化简得结果，代入化简得结果",
+        "text": "又因为",
         "latex": "(m^{1/2}+m^{-1/2})^{2}=m+2+m^{-1}=16"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "m+m^{-1}=14"
       },
       {
@@ -4915,7 +4915,7 @@
         "latex": "x-(b+3)=x\\Rightarrow b=-3"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "a^{b}=\\left(\\dfrac{1}{2}\\right)^{-3}=2^{3}=8"
       }
     ],
@@ -5032,7 +5032,7 @@
         "latex": "0<a+1<1"
       },
       {
-        "text": "不等式各边同时减 1：，代入化简得结果",
+        "text": "不等式各边同时减 1：",
         "latex": "-1<a<0"
       },
       {
@@ -5337,7 +5337,7 @@
         "latex": "(3t-1)(t-3)=0\\Rightarrow t=3\\ \\text{或}\\ t=\\dfrac{1}{3}"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "a=\\sqrt{3}\\ \\text{或}\\ a=\\dfrac{\\sqrt{3}}{3}"
       }
     ],
@@ -5499,7 +5499,7 @@
         "latex": "\\sqrt{2^{x_{1}}2^{x_{2}}}<\\dfrac{2^{x_{1}}+2^{x_{2}}}{2}"
       },
       {
-        "text": "即得到，代入化简得结果，代入化简得结果",
+        "text": "即得到",
         "latex": "2^{\\frac{x_{1}+x_{2}}{2}}<\\dfrac{2^{x_{1}}+2^{x_{2}}}{2}"
       }
     ],
@@ -5758,7 +5758,7 @@
         "latex": null
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "a>1,\\ b>0"
       }
     ],
@@ -6194,7 +6194,7 @@
         "latex": "1.8>1.5>1.44"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "y_{1}>y_{3}>y_{2}"
       }
     ],
@@ -6348,7 +6348,7 @@
         "latex": "\\left(\\dfrac{1}{2}\\right)^{2/3}=2^{-2/3},\\quad -\\dfrac{2}{3}>-\\dfrac{4}{3}"
       },
       {
-        "text": "所以 B 选项正确。，代入化简得结果",
+        "text": "所以 B 选项正确。",
         "latex": null
       },
       {
@@ -6498,7 +6498,7 @@
         "latex": "b^{10}=0.4^{4}=0.0256,\\quad c^{10}=0.3^{3}=0.027"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "c>b"
       },
       {
@@ -6624,7 +6624,7 @@
         "latex": "\\dfrac{3}{5}>\\dfrac{2}{5}\\Rightarrow a>c"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "a>c>b"
       }
     ],
@@ -6738,7 +6738,7 @@
     },
     "full_derivation": [
       {
-        "text": "先把各数化为同底：，代入化简得结果",
+        "text": "先把各数化为同底：",
         "latex": "a=2^{4/3},\\quad b=4^{2/5}=2^{4/5}"
       },
       {
@@ -7137,7 +7137,7 @@
         "latex": "0<\\left(\\dfrac{1}{2}\\right)^{|x|}\\le\\left(\\dfrac{1}{2}\\right)^{0}=1"
       },
       {
-        "text": "不等式两边同时加 1：，代入化简得结果",
+        "text": "不等式两边同时加 1：",
         "latex": "1<f(x)\\le 2"
       },
       {
@@ -7685,7 +7685,7 @@
         "latex": "2^{a}+2^{c}<2"
       },
       {
-        "text": "故必成立的是 D。，代入化简得结果",
+        "text": "故必成立的是 D。",
         "latex": "D"
       }
     ],
@@ -13030,7 +13030,7 @@
         "latex": "y=\\ln(2-x)"
       },
       {
-        "text": "与选项比对，选 B。，代入化简得结果",
+        "text": "与选项比对，选 B。",
         "latex": "B"
       }
     ],
@@ -13878,7 +13878,7 @@
         "latex": "\\dfrac{1}{6}"
       },
       {
-        "text": "答案为 AD。，代入化简得结果",
+        "text": "答案为 AD。",
         "latex": "AD"
       }
     ],
@@ -14523,7 +14523,7 @@
     },
     "full_derivation": [
       {
-        "text": "分离常数。，代入化简得结果",
+        "text": "分离常数。",
         "latex": "y=2-\\dfrac{3}{x+1}"
       },
       {
@@ -14531,7 +14531,7 @@
         "latex": "y=-\\dfrac{3}{x+1}"
       },
       {
-        "text": "再上移 2 个单位。，代入化简得结果",
+        "text": "再上移 2 个单位。",
         "latex": "y=2-\\dfrac{3}{x+1}"
       },
       {
@@ -14809,7 +14809,7 @@
         "latex": "y=|\\log_2(x+1)|"
       },
       {
-        "text": "整体上移 2 个单位。，代入化简得结果",
+        "text": "整体上移 2 个单位。",
         "latex": "y=|\\log_2(x+1)|+2"
       },
       {
@@ -17573,7 +17573,7 @@
         "latex": "f(4)>0"
       },
       {
-        "text": "合计 2 个，选 C。，代入化简得结果",
+        "text": "合计 2 个，选 C。",
         "latex": "2"
       }
     ],
@@ -20186,7 +20186,7 @@
         "latex": "q\\nRightarrow p"
       },
       {
-        "text": "选 A。，代入化简得结果",
+        "text": "选 A。",
         "latex": "A"
       }
     ],
@@ -20678,7 +20678,7 @@
         "latex": "\\{-1,3,5\\}"
       },
       {
-        "text": "故选 CD。，代入化简得结果",
+        "text": "故选 CD。",
         "latex": "CD"
       }
     ],
@@ -20805,7 +20805,7 @@
         "latex": "[-1,1]\\subsetneq(-4,4)"
       },
       {
-        "text": "选 A。，代入化简得结果",
+        "text": "选 A。",
         "latex": "A"
       }
     ],
@@ -21677,7 +21677,7 @@
         "latex": "\\text{绝大多数}\\ \\text{非全称}"
       },
       {
-        "text": "故选 C。，代入化简得结果",
+        "text": "故选 C。",
         "latex": "C"
       }
     ],
@@ -21928,7 +21928,7 @@
         "latex": "\\exists x_{0}\\in(-\\infty,0)"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -22053,7 +22053,7 @@
         "latex": "\\text{对象不变}"
       },
       {
-        "text": "故选 B。，代入化简得结果",
+        "text": "故选 B。",
         "latex": "B"
       }
     ],
@@ -22180,7 +22180,7 @@
         "latex": "(-1)^{3}+1=0"
       },
       {
-        "text": "故选 AC。，代入化简得结果",
+        "text": "故选 AC。",
         "latex": "AC"
       }
     ],
@@ -25377,7 +25377,7 @@
         "latex": "\\Delta=4-4m^{2}>0"
       },
       {
-        "text": "综上 $m>-1$。，代入化简得结果",
+        "text": "综上 $m>-1$。",
         "latex": "m>-1"
       }
     ],
@@ -26360,7 +26360,7 @@
         "latex": "2^{-3}=\\dfrac{1}{8}"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "\\log_{2}\\dfrac{1}{8}=-3"
       },
       {
@@ -26477,7 +26477,7 @@
     },
     "full_derivation": [
       {
-        "text": "逐项化简原式：，代入化简得结果",
+        "text": "逐项化简原式：",
         "latex": "\\dfrac12\\lg4=\\dfrac12\\cdot2\\lg2=\\lg2"
       },
       {
@@ -26605,7 +26605,7 @@
     },
     "full_derivation": [
       {
-        "text": "把两个对数拆开：，代入化简得结果",
+        "text": "把两个对数拆开：",
         "latex": "\\lg50=\\lg5+1,\\quad \\lg20=\\lg2+1"
       },
       {
@@ -26729,7 +26729,7 @@
     },
     "full_derivation": [
       {
-        "text": "先把各数化为同底：，代入化简得结果",
+        "text": "先把各数化为同底：",
         "latex": "\\log_{4}0.2=\\dfrac12\\log_{2}\\dfrac15=-\\dfrac12\\log_{2}5"
       },
       {
@@ -26983,11 +26983,11 @@
     },
     "full_derivation": [
       {
-        "text": "先化简第一项：，代入化简得结果",
+        "text": "先化简第一项：",
         "latex": "7-4\\sqrt3=4-4\\sqrt3+3=(2-\\sqrt3)^{2}"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "\\sqrt{7-4\\sqrt3}=2-\\sqrt3"
       },
       {
@@ -27220,7 +27220,7 @@
         "latex": "2^{x}=3,\\quad 2^{-x}=\\dfrac13"
       },
       {
-        "text": "分子先用平方差公式：，代入化简得结果",
+        "text": "分子先用平方差公式：",
         "latex": "4^{x}-4^{-x}=(2^{x})^{2}-(2^{-x})^{2}=(2^{x}-2^{-x})(2^{x}+2^{-x})"
       },
       {
@@ -27329,7 +27329,7 @@
         "latex": "5^{2\\log_{5}(2x-1)}=(2x-1)^{2}"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "(2x-1)^{2}=9\\Rightarrow 2x-1=\\pm3"
       },
       {
@@ -27478,11 +27478,11 @@
         "latex": "\\log_{5}2\\cdot\\log_{4}n=1"
       },
       {
-        "text": "用换底公式化简：，代入化简得结果",
+        "text": "用换底公式化简：",
         "latex": "\\dfrac{\\ln2}{\\ln5}\\cdot\\dfrac{\\ln n}{2\\ln2}=1\\Rightarrow \\ln n=2\\ln5"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "n=25"
       }
     ],
@@ -27615,7 +27615,7 @@
         "latex": "a=\\log_{3}m,\\quad b=\\log_{4}m"
       },
       {
-        "text": "所以有，代入化简得结果，代入化简得结果",
+        "text": "所以有",
         "latex": "\\dfrac1a=\\log_{m}3,\\quad \\dfrac{1}{2b}=\\dfrac12\\log_{m}4=\\log_{m}2"
       },
       {
@@ -27900,11 +27900,11 @@
     },
     "full_derivation": [
       {
-        "text": "先写出定义域：，代入化简得结果",
+        "text": "先写出定义域：",
         "latex": "2x-1>0\\Rightarrow x>\\dfrac12"
       },
       {
-        "text": "又因为，代入化简得结果，代入化简得结果",
+        "text": "又因为",
         "latex": "-3=\\log_{2}2^{-3}=\\log_{2}\\dfrac18"
       },
       {
@@ -28041,7 +28041,7 @@
         "latex": "x\\le\\dfrac{2+\\sqrt2}{4}"
       },
       {
-        "text": "最后与定义域取交集：，代入化简得结果",
+        "text": "最后与定义域取交集：",
         "latex": "\\dfrac12<x\\le\\dfrac{2+\\sqrt2}{4}"
       }
     ],
@@ -28154,7 +28154,7 @@
     },
     "full_derivation": [
       {
-        "text": "先写出定义域：，代入化简得结果",
+        "text": "先写出定义域：",
         "latex": "1-2x>0\\Rightarrow x<\\dfrac12"
       },
       {
@@ -28170,7 +28170,7 @@
         "latex": "x\\ge\\dfrac{1-2\\sqrt2}{2}"
       },
       {
-        "text": "最后与定义域取交集：，代入化简得结果",
+        "text": "最后与定义域取交集：",
         "latex": "\\dfrac{1-2\\sqrt2}{2}\\le x<\\dfrac12"
       }
     ],
@@ -28674,7 +28674,7 @@
         "latex": "f(x)=-\\log_{\\frac12}x=\\log_{2}x"
       },
       {
-        "text": "所以这一段单调递增。，代入化简得结果",
+        "text": "所以这一段单调递增。",
         "latex": null
       },
       {
@@ -28936,7 +28936,7 @@
     },
     "full_derivation": [
       {
-        "text": "先写出定义域：，代入化简得结果",
+        "text": "先写出定义域：",
         "latex": "x^{2}-2x-8>0\\Rightarrow x<-2\\ \\text{或}\\ x>4"
       },
       {
@@ -28948,7 +28948,7 @@
         "latex": null
       },
       {
-        "text": "最后与定义域取交集：，代入化简得结果",
+        "text": "最后与定义域取交集：",
         "latex": "(4,+\\infty)"
       }
     ],
@@ -29062,7 +29062,7 @@
     },
     "full_derivation": [
       {
-        "text": "先写出定义域：，代入化简得结果",
+        "text": "先写出定义域：",
         "latex": "x^{2}-4x-5>0\\Rightarrow x<-1\\ \\text{或}\\ x>5"
       },
       {
@@ -29074,7 +29074,7 @@
         "latex": null
       },
       {
-        "text": "最后与定义域取交集：，代入化简得结果",
+        "text": "最后与定义域取交集：",
         "latex": "(5,+\\infty)"
       }
     ],
@@ -29342,7 +29342,7 @@
     },
     "full_derivation": [
       {
-        "text": "先把各数化为同底：，代入化简得结果",
+        "text": "先把各数化为同底：",
         "latex": "\\log_{2}\\dfrac{x}{4}=\\log_{2}x-2"
       },
       {
@@ -35263,7 +35263,7 @@
         "latex": "\\sqrt{\\dfrac{a^{2}+b^{2}}{2}}\\ge\\dfrac{a+b}{2}"
       },
       {
-        "text": "对应选项 D。，代入化简得结果",
+        "text": "对应选项 D。",
         "latex": "D"
       }
     ],
@@ -35405,7 +35405,7 @@
         "latex": "a+b\\le\\sqrt{2a^{2}+2b^{2}}"
       },
       {
-        "text": "两结论都成立，选 B。，代入化简得结果",
+        "text": "两结论都成立，选 B。",
         "latex": "B"
       }
     ],
@@ -35800,7 +35800,7 @@
         "latex": "\\dfrac{1}{a}+\\dfrac{1}{b}\\ge 2"
       },
       {
-        "text": "成立的只有 ①③⑤。，代入化简得结果",
+        "text": "成立的只有 ①③⑤。",
         "latex": "①③⑤"
       }
     ],
@@ -36258,7 +36258,7 @@
         "latex": "\\dfrac{1}{x+1}+\\dfrac{1}{y+1}\\ge 1"
       },
       {
-        "text": "正确的是 A、B、D。，代入化简得结果",
+        "text": "正确的是 A、B、D。",
         "latex": "ABD"
       }
     ],
@@ -37821,7 +37821,7 @@
         "latex": "a=b=1"
       },
       {
-        "text": "最小值为 4，选 C。，代入化简得结果",
+        "text": "最小值为 4，选 C。",
         "latex": "C"
       }
     ],
@@ -45369,7 +45369,7 @@
         "latex": "f(x)=-f(-x)"
       },
       {
-        "text": "对照选项，选 D。，代入化简得结果",
+        "text": "对照选项，选 D。",
         "latex": "D"
       }
     ],
@@ -46552,7 +46552,7 @@
         "latex": "f(-1)=-2"
       },
       {
-        "text": "对照选项，选 C。，代入化简得结果",
+        "text": "对照选项，选 C。",
         "latex": "C"
       }
     ],
@@ -46946,7 +46946,7 @@
         "latex": "f(-x)\\ne0"
       },
       {
-        "text": "故不正确的是 D。，代入化简得结果",
+        "text": "故不正确的是 D。",
         "latex": "D"
       }
     ],
@@ -47048,7 +47048,7 @@
         "latex": "f(0)=0"
       },
       {
-        "text": "解得 $a=-1$。，代入化简得结果",
+        "text": "解得 $a=-1$。",
         "latex": "a=-1"
       },
       {
@@ -47480,7 +47480,7 @@
         "latex": "c<b<a"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -47624,7 +47624,7 @@
         "latex": "f\\uparrow"
       },
       {
-        "text": "选 A。，代入化简得结果",
+        "text": "选 A。",
         "latex": "A"
       }
     ],
@@ -47768,7 +47768,7 @@
         "latex": "f\\downarrow"
       },
       {
-        "text": "选 D。，代入化简得结果",
+        "text": "选 D。",
         "latex": "D"
       }
     ],
@@ -47910,7 +47910,7 @@
         "latex": "f\\ \\text{偶}"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -48031,7 +48031,7 @@
         "latex": "\\ln a=0"
       },
       {
-        "text": "故 $a=1$。，代入化简得结果",
+        "text": "故 $a=1$。",
         "latex": "a=1"
       }
     ],
@@ -48969,7 +48969,7 @@
         "latex": "m+n=1"
       },
       {
-        "text": "选 C。，代入化简得结果",
+        "text": "选 C。",
         "latex": "C"
       }
     ],
@@ -49094,7 +49094,7 @@
         "latex": "2m-1>-m-1"
       },
       {
-        "text": "解得 $m>0$。，代入化简得结果",
+        "text": "解得 $m>0$。",
         "latex": "m>0"
       }
     ],
@@ -49881,7 +49881,7 @@
         "latex": "f\\equiv0"
       },
       {
-        "text": "故正确的是 ABC。，代入化简得结果",
+        "text": "故正确的是 ABC。",
         "latex": "ABC"
       }
     ],
@@ -50690,7 +50690,7 @@
         "latex": "[3,4]\\downarrow"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -50832,7 +50832,7 @@
         "latex": "y\\ \\text{轴对称}"
       },
       {
-        "text": "选 D。，代入化简得结果",
+        "text": "选 D。",
         "latex": "D"
       }
     ],
@@ -51589,7 +51589,7 @@
         "latex": "f(6)=0"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -52878,7 +52878,7 @@
         "latex": "2\\sqrt2"
       },
       {
-        "text": "对照选项，选 D。，代入化简得结果",
+        "text": "对照选项，选 D。",
         "latex": "D"
       }
     ],
@@ -54299,7 +54299,7 @@
         "latex": "(0,+\\infty)"
       },
       {
-        "text": "所以选 B。，代入化简得结果",
+        "text": "所以选 B。",
         "latex": "B"
       }
     ],
@@ -60347,7 +60347,7 @@
         "latex": "[0,\\sqrt{2}]"
       },
       {
-        "text": "两端都能取到，选 D。，代入化简得结果",
+        "text": "两端都能取到，选 D。",
         "latex": "D"
       }
     ],
@@ -62194,7 +62194,7 @@
         "latex": "(-\\infty,-1]\\cup[1,+\\infty)"
       },
       {
-        "text": "对照选项，选 D。，代入化简得结果",
+        "text": "对照选项，选 D。",
         "latex": "D"
       }
     ],
@@ -64545,7 +64545,7 @@
         "latex": "2^{3}=8"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -64672,7 +64672,7 @@
         "latex": "B\\subsetneq A"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -64963,7 +64963,7 @@
         "latex": "B,\\ C"
       },
       {
-        "text": "故选 BC。，代入化简得结果",
+        "text": "故选 BC。",
         "latex": "BC"
       }
     ],
@@ -65363,7 +65363,7 @@
         "latex": "A\\cap B=\\left[1,\\dfrac{8}{3}\\right)"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "B"
       }
     ],
@@ -69531,7 +69531,7 @@
         "latex": "\\text{母线}\\parallel\\text{轴}"
       },
       {
-        "text": "故选 C。，代入化简得结果",
+        "text": "故选 C。",
         "latex": "\\text{C}"
       }
     ],
@@ -78086,7 +78086,7 @@
         "latex": "\\frac{10\\pi}{9}"
       },
       {
-        "text": "故选 B。，代入化简得结果",
+        "text": "故选 B。",
         "latex": "B"
       }
     ],
@@ -80751,7 +80751,7 @@
         "latex": "\\frac{7/3}{1/3}"
       },
       {
-        "text": "$=7$，选 C。，代入化简得结果",
+        "text": "$=7$，选 C。",
         "latex": "7"
       }
     ],
@@ -84348,7 +84348,7 @@
         "latex": "-\\frac{7}{9}"
       },
       {
-        "text": "对照选项，选 A。，代入化简得结果",
+        "text": "对照选项，选 A。",
         "latex": "-\\frac{7}{9}"
       }
     ],
@@ -85273,7 +85273,7 @@
         "latex": "\\sin2\\alpha=-\\frac{7}{25}"
       },
       {
-        "text": "对照选项选 D。，代入化简得结果",
+        "text": "对照选项选 D。",
         "latex": "-\\frac{7}{25}"
       }
     ],
@@ -86225,7 +86225,7 @@
         "latex": "\\sin\\alpha=\\frac{\\sqrt{5}}{5}"
       },
       {
-        "text": "对照选项选 B。，代入化简得结果",
+        "text": "对照选项选 B。",
         "latex": "\\frac{\\sqrt{5}}{5}"
       }
     ],
@@ -94770,7 +94770,7 @@
         "latex": "f(x)\\le-2"
       },
       {
-        "text": "故真命题为②③。，代入化简得结果",
+        "text": "故真命题为②③。",
         "latex": "\\text{②③}"
       }
     ],
@@ -96698,7 +96698,7 @@
         "latex": "\\cos(A+B)=-\\cos C"
       },
       {
-        "text": "故选 ABC。，代入化简得结果",
+        "text": "故选 ABC。",
         "latex": "\\text{ABC}"
       }
     ],
@@ -97127,7 +97127,7 @@
         "latex": "\\dfrac{b}{c}=\\dfrac{\\sqrt3}{2}"
       },
       {
-        "text": "故选 BC。，代入化简得结果",
+        "text": "故选 BC。",
         "latex": "\\text{BC}"
       }
     ],
@@ -97430,7 +97430,7 @@
         "latex": "\\dfrac{c}{a}=2\\cos A"
       },
       {
-        "text": "故选 ACD。，代入化简得结果",
+        "text": "故选 ACD。",
         "latex": "\\text{ACD}"
       }
     ],
@@ -98373,7 +98373,7 @@
         "latex": "\\dfrac{\\sqrt6}{2}<x<\\sqrt3"
       },
       {
-        "text": "选 D。，代入化简得结果",
+        "text": "选 D。",
         "latex": "\\text{D}"
       }
     ],
@@ -98819,7 +98819,7 @@
         "latex": "(0,\\sqrt2)\\cup(2\\sqrt2,+\\infty)"
       },
       {
-        "text": "故选 AC。，代入化简得结果",
+        "text": "故选 AC。",
         "latex": "\\text{AC}"
       }
     ],
@@ -100701,7 +100701,7 @@
         "latex": "\\sin2A=\\sin2B"
       },
       {
-        "text": "故选 ABC。，代入化简得结果",
+        "text": "故选 ABC。",
         "latex": "\\text{ABC}"
       }
     ],
@@ -103466,7 +103466,7 @@
         "latex": "(b-c)^2=0"
       },
       {
-        "text": "故选 AD。，代入化简得结果",
+        "text": "故选 AD。",
         "latex": "AD"
       }
     ],
@@ -103613,7 +103613,7 @@
         "latex": "\\tan A\\tan B\\tan C>0"
       },
       {
-        "text": "故选 ABD。，代入化简得结果",
+        "text": "故选 ABD。",
         "latex": "ABD"
       }
     ],
@@ -103744,7 +103744,7 @@
         "latex": "\\cos^2A-\\sin^2B"
       },
       {
-        "text": "故选 BC。，代入化简得结果",
+        "text": "故选 BC。",
         "latex": "BC"
       }
     ],
@@ -106835,7 +106835,7 @@
         "latex": "\\overrightarrow{AB}=\\overrightarrow{DC}"
       },
       {
-        "text": "故选 AD。，代入化简得结果",
+        "text": "故选 AD。",
         "latex": "\\text{AD}"
       }
     ],
@@ -110899,7 +110899,7 @@
         "latex": "\\vec e_2=2\\vec e_1"
       },
       {
-        "text": "故选 B。，代入化简得结果",
+        "text": "故选 B。",
         "latex": "\\text{B}"
       }
     ],
@@ -114630,7 +114630,7 @@
         "latex": "-2\\vec b"
       },
       {
-        "text": "选 C。，代入化简得结果",
+        "text": "选 C。",
         "latex": "\\text{C}"
       }
     ],
@@ -114772,7 +114772,7 @@
         "latex": "(-2,6)"
       },
       {
-        "text": "选 A。，代入化简得结果",
+        "text": "选 A。",
         "latex": "\\text{A}"
       }
     ],
@@ -115164,7 +115164,7 @@
         "latex": "9-25=-16"
       },
       {
-        "text": "填 $-16$。，代入化简得结果",
+        "text": "填 $-16$。",
         "latex": "-16"
       }
     ],
@@ -115306,7 +115306,7 @@
         "latex": "3"
       },
       {
-        "text": "选 B。，代入化简得结果",
+        "text": "选 B。",
         "latex": "\\text{B}"
       }
     ],
@@ -115603,7 +115603,7 @@
     ],
     "figures": [],
     "answer": "ABD",
-    "analysis": "A 项：$D$ 是 $BC$ 中点，由中线公式 $\\overrightarrow{AD}=\\dfrac12(\\overrightarrow{AB}+\\overrightarrow{AC})$，成立。B 项：重心的定义式就是 $\\overrightarrow{MA}+\\overrightarrow{MB}+\\overrightarrow{MC}=\\vec 0$，也等价于 $\\overrightarrow{MA}=-2\\overrightarrow{MD}$，成立。C 项：$M$ 在 $BD$ 上且 $BM=\\dfrac23BD$，所以 $\\overrightarrow{BM}=\\dfrac23\\overrightarrow{BD}$；而 $\\dfrac23\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BD}$ 含有 $\\overrightarrow{BA}$ 方向的分量，与 $\\overrightarrow{BM}$ 不共线（除非 $A,B,D$ 共线），故不成立。D 项：$\\overrightarrow{CM}=\\overrightarrow{CD}+\\overrightarrow{DM}=\\overrightarrow{CD}+\\dfrac13\\overrightarrow{DA}$，而 $\\overrightarrow{DA}=\\overrightarrow{CA}-\\overrightarrow{CD}$，代入得 $\\overrightarrow{CM}=\\overrightarrow{CD}+\\dfrac13(\\overrightarrow{CA}-\\overrightarrow{CD})=\\dfrac13\\overrightarrow{CA}+\\dfrac23\\overrightarrow{CD}$，成立。所以选 ABD。易错：把 C 中的系数当成 $\\dfrac13\\overrightarrow{BA}+\\dfrac23\\overrightarrow{BD}$（把重心分中线的 2:1 记反）；或漏选 B，以为重心等式只对顶点向量成立。",
+    "analysis": "A 项：$D$ 是 $BC$ 中点，由中线公式 $\\overrightarrow{AD}=\\dfrac12(\\overrightarrow{AB}+\\overrightarrow{AC})$，成立。B 项：重心的定义式就是 $\\overrightarrow{MA}+\\overrightarrow{MB}+\\overrightarrow{MC}=\\vec 0$，也等价于 $\\overrightarrow{MA}=-2\\overrightarrow{MD}$，成立。C 项：$M$ 为重心，$\\overrightarrow{BM}=\\dfrac13\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BC}$；而 $\\dfrac23\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BD}=\\dfrac23\\overrightarrow{BA}+\\dfrac16\\overrightarrow{BC}$，两组基底系数与 $\\overrightarrow{BM}$ 均不相等（叉积 $\\dfrac13\\cdot\\dfrac16-\\dfrac13\\cdot\\dfrac23\\ne0$，不共线），故不成立。D 项：$\\overrightarrow{CM}=\\overrightarrow{CD}+\\overrightarrow{DM}=\\overrightarrow{CD}+\\dfrac13\\overrightarrow{DA}$，而 $\\overrightarrow{DA}=\\overrightarrow{CA}-\\overrightarrow{CD}$，代入得 $\\overrightarrow{CM}=\\overrightarrow{CD}+\\dfrac13(\\overrightarrow{CA}-\\overrightarrow{CD})=\\dfrac13\\overrightarrow{CA}+\\dfrac23\\overrightarrow{CD}$，成立。所以选 ABD。易错：把 C 中的系数当成 $\\dfrac13\\overrightarrow{BA}+\\dfrac23\\overrightarrow{BD}$（把重心分中线的 2:1 记反）；或漏选 B，以为重心等式只对顶点向量成立。",
     "error_labels": [
       "公式误用",
       "概念误用"
@@ -115653,15 +115653,15 @@
         },
         {
           "node_id": "n3",
-          "goal": "用 BM 与 BD 共线否定 C",
-          "formula": "\\overrightarrow{BM}=\\dfrac23\\overrightarrow{BD}\\ne\\dfrac23\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BD}",
+          "goal": "用重心的基底表示否定 C",
+          "formula": "\\overrightarrow{BM}=\\dfrac13\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BC}\\ne\\dfrac23\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BD}",
           "depends_on": [
             "n1"
           ],
           "common_errors": [
             "公式误用"
           ],
-          "pass_criteria": "指出 BA 分量不共线",
+          "pass_criteria": "两组基底系数不相等",
           "common_errors_raw": [
             "formula_misuse"
           ]
@@ -115694,8 +115694,8 @@
         "latex": "\\overrightarrow{MA}+\\overrightarrow{MB}+\\overrightarrow{MC}=\\vec 0"
       },
       {
-        "text": "$M$ 分 $BD$ 为 $2:1$，$\\overrightarrow{BM}=\\dfrac23\\overrightarrow{BD}$，与 $\\dfrac23\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BD}$ 不等，C 不成立。",
-        "latex": "\\overrightarrow{BM}=\\frac23\\overrightarrow{BD}"
+        "text": "$M$ 为重心，$\\overrightarrow{BM}=\\dfrac13\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BC}$，与 $\\dfrac23\\overrightarrow{BA}+\\dfrac13\\overrightarrow{BD}=\\dfrac23\\overrightarrow{BA}+\\dfrac16\\overrightarrow{BC}$ 不等，C 不成立。",
+        "latex": "\\overrightarrow{BM}=\\frac13\\overrightarrow{BA}+\\frac13\\overrightarrow{BC}"
       },
       {
         "text": "$\\overrightarrow{CM}=\\overrightarrow{CD}+\\dfrac13(\\overrightarrow{CA}-\\overrightarrow{CD})=\\dfrac13\\overrightarrow{CA}+\\dfrac23\\overrightarrow{CD}$，D 成立。",
@@ -115746,7 +115746,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-02.png",
-        "alt": "三角形 ABC，E 为 AB 中点，D 在 BC 上使 BD=2DC，F 在 AC 上，EF 与 AD 交于 M"
+        "alt": "三角形 ABC，E 为 AB 中点，D 在 BC 上且 BD=2DC，F 在 AC 上且 AF:FC=3:1，EF 与 AD 交于 M；印刷体重绘，无手写比例数字与水印"
       }
     ],
     "answer": "A",
@@ -115894,11 +115894,11 @@
     "figures": [
       {
         "url": "/figures/q-v1-03.png",
-        "alt": "三角形 ABC，E 为 AC 中点，F 为 BC 中点，P 在 EF 上"
+        "alt": "三角形 ABC，E 为 AC 中点，F 为 BC 中点，P 在线段 EF 上且 EP:PF=2:1；印刷体重绘"
       }
     ],
     "answer": "BCD",
-    "analysis": "把式子里的 $\\overrightarrow{PB}$ 拆成 $\\overrightarrow{PA}+\\overrightarrow{AB}$ 的形式：$\\overrightarrow{PA}-\\overrightarrow{PB}=\\overrightarrow{BA}$，而 $2\\overrightarrow{PB}+3\\overrightarrow{PC}=3(\\overrightarrow{PB}+\\overrightarrow{PC})-\\overrightarrow{PB}=6\\overrightarrow{PF}-\\overrightarrow{PB}$，整理得 $6\\overrightarrow{PF}=\\overrightarrow{AB}$，即 $P$ 在 $EF$ 上（$E,F$ 是中点，$EF\\parallel AB$）。也可直接由 $P=\\dfrac{A+2B+3C}{6}$ 看出：$\\overrightarrow{EP}=\\dfrac13\\overrightarrow{EF}$… 取 $E=\\dfrac{A+C}{2}$、$F=\\dfrac{B+C}{2}$，则 $P=\\dfrac23E+\\dfrac13F$，故 $P$ 在线段 $EF$ 上且 $PE:PF=2:1$，C、D 都对。A 项：若 $\\overrightarrow{PA}\\parallel\\overrightarrow{PC}$，则 $A,P,C$ 共线，与 $P$ 在 $EF$ 上、$A,C$ 不在 $EF$ 上矛盾（系数比较给出 $k=-5$ 与 $k=1$ 两个互斥结果），不成立。B 项：随三角形形状连续变化，$\\overrightarrow{PA}\\cdot\\overrightarrow{PC}$ 可以取到 $0$，故“可能垂直”成立。选 BCD。易错：只把式子化成 $6\\overrightarrow{PF}=\\overrightarrow{AB}$ 就结束，没有回答 C、D；或把 $PE:PF$ 写成 $1:2$。",
+    "analysis": "把式子里的 $\\overrightarrow{PB}$ 拆成 $\\overrightarrow{PA}+\\overrightarrow{AB}$ 的形式：$\\overrightarrow{PA}-\\overrightarrow{PB}=\\overrightarrow{BA}$，而 $2\\overrightarrow{PB}+3\\overrightarrow{PC}=3(\\overrightarrow{PB}+\\overrightarrow{PC})-\\overrightarrow{PB}=6\\overrightarrow{PF}-\\overrightarrow{PB}$，整理得 $6\\overrightarrow{PF}=\\overrightarrow{AB}$，即 $P$ 在 $EF$ 上（$E,F$ 是中点，$EF\\parallel AB$）。也可直接由 $P=\\dfrac{A+2B+3C}{6}$ 看出：$\\overrightarrow{EP}=\\dfrac23\\overrightarrow{EF}$。 取 $E=\\dfrac{A+C}{2}$、$F=\\dfrac{B+C}{2}$，则 $P=\\dfrac13E+\\dfrac23F$，故 $P$ 在线段 $EF$ 上且 $PE:PF=2:1$，C、D 都对。A 项：若 $\\overrightarrow{PA}\\parallel\\overrightarrow{PC}$，则 $A,P,C$ 共线，与 $P$ 在 $EF$ 上、$A,C$ 不在 $EF$ 上矛盾（系数比较给出 $k=-5$ 与 $k=-1$ 两个互斥结果），不成立。B 项：随三角形形状连续变化，$\\overrightarrow{PA}\\cdot\\overrightarrow{PC}$ 可以取到 $0$，故“可能垂直”成立。选 BCD。易错：只把式子化成 $6\\overrightarrow{PF}=\\overrightarrow{AB}$ 就结束，没有回答 C、D；或把 $PE:PF$ 写成 $1:2$。",
     "error_labels": [
       "条件遗漏",
       "计算失误"
@@ -115979,7 +115979,7 @@
         {
           "node_id": "n5",
           "goal": "分别判断 A 项与 B 项",
-          "formula": "\\overrightarrow{PA}\\parallel\\overrightarrow{PC}\\Rightarrow k=-5\\ \\text{与}\\ k=1\\ \\text{矛盾}",
+          "formula": "\\overrightarrow{PA}\\parallel\\overrightarrow{PC}\\Rightarrow k=-5\\ \\text{与}\\ k=-1\\ \\text{矛盾}",
           "depends_on": [
             "n4"
           ],
@@ -116004,12 +116004,12 @@
         "latex": "\\overrightarrow{PF}=\\frac16\\overrightarrow{AB}"
       },
       {
-        "text": "由 $P=\\dfrac{A+2B+3C}{6}=\\dfrac23E+\\dfrac13F$ 得 $PE:PF=2:1$，C、D 成立。",
+        "text": "由 $P=\\dfrac{A+2B+3C}{6}=\\dfrac13E+\\dfrac23F$ 得 $PE:PF=2:1$，C、D 成立。",
         "latex": "PE:PF=2:1"
       },
       {
-        "text": "若 $PA\\parallel PC$ 需同时满足 $k=-5$ 与 $k=1$，矛盾，A 不成立；B 可由连续性取到垂直，成立。",
-        "latex": "k=-5,\\ k=1"
+        "text": "若 $PA\\parallel PC$ 需同时满足 $k=-5$ 与 $k=-1$，矛盾，A 不成立；B 可由连续性取到垂直，成立。",
+        "latex": "k=-5,\\ k=-1"
       }
     ],
     "review_status": "new",
@@ -116355,7 +116355,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-06.png",
-        "alt": "三角形 ABC，D 在 BC 上使 BD:DC=1:2，E 为 AC 中点，AD 与 BE 交于 F"
+        "alt": "三角形 ABC，D 在 BC 上且 BD:DC=1:2，E 为 AC 中点，AD 与 BE 交于 F；印刷体重绘，无手写批注"
       }
     ],
     "answer": "BCD",
@@ -116659,7 +116659,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-08.png",
-        "alt": "三角形 ABC，M 为 BC 中点，G 在 AM 上，过 G 的直线交 AB、AC 于 P、Q"
+        "alt": "三角形 ABC，M 为 BC 中点，G 在 AM 上且 AG:GM=2:1，过 G 的直线交 AB、AC 于 P、Q；印刷体重绘，无水印与残字"
       }
     ],
     "answer": "B",
@@ -116789,7 +116789,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-09.png",
-        "alt": "三角形 ABC，D 在 AB 上使 AD=2DB，P 在线段 CD 上"
+        "alt": "三角形 ABC，∠BAC=60°，D 在 AB 上且 AD:DB=2:1，P 在线段 CD 上（不与端点重合）；印刷体重绘，无手写数字与残字"
       }
     ],
     "answer": "\\frac14,\\ \\sqrt6",
@@ -117093,7 +117093,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-11.png",
-        "alt": "凸四边形 ABCD，BC 与 AD 延长交于 E，AB 与 DC 延长交于 F"
+        "alt": "凸四边形 ABCD，BC 与 AD 的延长线交于点 E（C 在 B、E 之间，D 在 E、A 之间），AB 与 DC 的延长线交于点 F（B 在 A、F 之间），延长线用虚线；印刷体重绘，无手写标注与算式"
       }
     ],
     "answer": "ABD",
@@ -117223,7 +117223,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-12.png",
-        "alt": "以 O 为圆心的圆弧 AB，OA 与 OB 夹角 120°，C 在弧上"
+        "alt": "以 O 为圆心、半径 1 的圆弧 AB（圆心角 120°），C 在弧 AB 上，射线 OC 与弦 AB 交于 C₀；图中无描线与残字"
       }
     ],
     "answer": "2",
@@ -117495,7 +117495,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-14.png",
-        "alt": "三个向量 OA、OB、OC，OA 与 OB 夹角 120°，OC 与 OA 夹角 30°"
+        "alt": "以 O 为原点的三个向量 OA、OB、OC，|OA|=|OB|=1，∠AOB=120°，∠AOC=30°，|OC|=2√3；OM⊥AB 于 M（虚线），OC 与 AB 交于 C₀；仅印刷体标注，无解题算式"
       }
     ],
     "answer": "6",
@@ -117625,7 +117625,7 @@
     "figures": [
       {
         "url": "/figures/q-v1-15.png",
-        "alt": "三个向量 OA、OB、OC，OC 与 OA 夹角 α，与 OB 夹角 45°"
+        "alt": "三个向量 OA、OB、OC，OC 与 OA 的夹角为 α、与 OB 的夹角为 45°，C₀ 为 OC 与直线 AB 的交点；印刷体重绘"
       }
     ],
     "answer": "3",
@@ -118535,11 +118535,11 @@
     "figures": [
       {
         "url": "/figures/q-v2-03.png",
-        "alt": "正方形 ABCD，M 为 BC 中点，N 为正方形内一点"
+        "alt": "正方形 ABCD（AB=2），M 为 BC 中点，N 为正方形内一点，画出向量 AM、AN；顶点标签完整，无描线与手写数字"
       }
     ],
     "answer": "\\left[0,6\\right]",
-    "analysis": "以 $A$ 为原点、$AB$ 为 $x$ 轴建系：$A(0,0)$、$B(2,0)$、$C(2,2)$、$D(0,2)$，$M(2,1)$，故 $\\overrightarrow{AM}=(2,1)$。设 $N(x,y)$，$0\\le x,y\\le2$，则 $\\overrightarrow{AM}\\cdot\\overrightarrow{AN}=2x+y$，其最大值在 $x=y=2$ 处取到为 $6$，最小值在 $x=y=0$ 处取到为 $0$。板书用投影解释：点积等于 $|AM|$ 乘以 $AN$ 在 $AM$ 上的投影，投影最大时 $N$ 落在 $C$ 点（$AC$ 在 $AM$ 上投影为 $\\dfrac{3}{2}\\cdot2\\sqrt2$，乘 $|AM|=\\sqrt5$ 得 $6$）。易错：把 $N$ 限制在边界上（题目写“含边界”即含内部）；或把 $M$ 的坐标写成 $(1,2)$（与 $CD$ 中点混）。",
+    "analysis": "以 $A$ 为原点、$AB$ 为 $x$ 轴建系：$A(0,0)$、$B(2,0)$、$C(2,2)$、$D(0,2)$，$M(2,1)$，故 $\\overrightarrow{AM}=(2,1)$。设 $N(x,y)$，$0\\le x,y\\le2$，则 $\\overrightarrow{AM}\\cdot\\overrightarrow{AN}=2x+y$，其最大值在 $x=y=2$ 处取到为 $6$，最小值在 $x=y=0$ 处取到为 $0$。板书用投影解释：点积等于 $|AM|$ 乘以 $AN$ 在 $AM$ 上的投影，投影最大时 $N$ 落在 $C$ 点（$AC$ 在 $AM$ 上投影为 $\\dfrac{6}{\\sqrt5}$，乘 $|AM|=\\sqrt5$ 得 $6$）。易错：把 $N$ 限制在边界上（题目写“含边界”即含内部）；或把 $M$ 的坐标写成 $(1,2)$（与 $CD$ 中点混）。",
     "error_labels": [
       "审题偏差",
       "计算失误"
@@ -119210,7 +119210,7 @@
     "figures": [
       {
         "url": "/figures/q-v2-08.png",
-        "alt": "平行四边形 ABCD，对角线 AC 与 BD 交于 O"
+        "alt": "平行四边形 ABCD，对角线 AC 与 BD 交于点 O；仅印刷体点字母，无手写批注、数值与水印"
       }
     ],
     "answer": "ABD",
@@ -119340,7 +119340,7 @@
     "figures": [
       {
         "url": "/figures/q-v2-09.png",
-        "alt": "三角形 ABC，P 在 BC 上使 BP:PC=1:2，Q 在 AB 上，CQ 与 AP 交于 O"
+        "alt": "三角形 ABC，P 在 BC 上且 BP:PC=1:2，Q 在 AB 上且 AQ=2/5 AB，CQ 与 AP 交于点 O；印刷体重绘，无手写比例与残字"
       }
     ],
     "answer": "\\dfrac13\\overrightarrow{AB}+\\dfrac16\\overrightarrow{AC},\\ \\left[-\\dfrac34,-\\dfrac16\\right]",
@@ -119487,11 +119487,11 @@
     "figures": [
       {
         "url": "/figures/q-v2-10a.png",
-        "alt": "折扇实物照片，扇骨与扇面"
+        "alt": "折扇实物照片，扇骨与扇面完整，下方带红色流苏；左上角红色残片已裁去"
       },
       {
         "url": "/figures/q-v2-10b.png",
-        "alt": "扇形 AOB 平面图，内弧 CD，点 E 在弧 CD 上（含红色板书标注）"
+        "alt": "扇形 AOB 平面图，∠AOB=120°，OA=3，OC=OD=1（内弧 CD），点 E 在弧 CD 上；印刷体重绘，无红色板书描线与残字"
       }
     ],
     "answer": "BCD",
@@ -119780,7 +119780,7 @@
     "figures": [
       {
         "url": "/figures/q-v2-12.png",
-        "alt": "圆 O 内接三角形 ABC，AB 为直径，C 在圆上"
+        "alt": "圆 O，AB 为直径，C 在圆上，连接 AC、BC、OC；仅印刷体标注点字母与圆心 O"
       }
     ],
     "answer": "B",
@@ -120084,7 +120084,7 @@
     "figures": [
       {
         "url": "/figures/q-v2-14.png",
-        "alt": "三角形 ABC，M 为 AC 中点，N 在 BC 上，BM 与 AN 交于 P"
+        "alt": "三角形 ABC，M 为 AC 中点，N 在 BC 上且 BN:NC=1:2，BM 与 AN 交于点 P；仅印刷体点字母，无手写算式与残字"
       }
     ],
     "answer": "A",
@@ -120246,7 +120246,7 @@
     "figures": [
       {
         "url": "/figures/q-v2-15.png",
-        "alt": "直角三角形 ABC，A 为直角，以 A 为圆心的圆与 BC 相切，P 在圆上"
+        "alt": "直角三角形 ABC，∠A=90°，AB=√5，AC=2√5；以 A 为圆心且与 BC 相切的圆，P 为圆上一点，虚线 AT 为 A 到 BC 的垂线（T 为切点）并标直角记号；无解题文字与数值"
       }
     ],
     "answer": "AC",
@@ -120376,7 +120376,7 @@
     "figures": [
       {
         "url": "/figures/q-v2-16.png",
-        "alt": "三角形 ABC，M 为 BC 中点，P 在 AM 上使 AP:PM=2:1"
+        "alt": "三角形 ABC，M 为 BC 中点，P 在 AM 上且 AP:PM=2:1；仅印刷体点字母，无手写笔迹与解题文字"
       }
     ],
     "answer": "-\\frac49",
@@ -120803,7 +120803,7 @@
     "figures": [
       {
         "url": "/figures/q-v2-19.png",
-        "alt": "扇形 AOB，∠AOB=120°，C 在弧 AB 上，D 为 OB 中点"
+        "alt": "扇形 AOB，∠AOB=120°，半径 1；C 在弧 AB 上，D 为 OB 中点，线段 AD 与 OC 交于 C₀；印刷体重绘，无手绘与残字"
       }
     ],
     "answer": "ACD",
@@ -122418,7 +122418,7 @@
         "latex": "\\overrightarrow{DP}\\perp\\overrightarrow{BC}"
       },
       {
-        "text": "综上选 ACD。，代入化简得结果",
+        "text": "综上选 ACD。",
         "latex": "ACD"
       }
     ],
