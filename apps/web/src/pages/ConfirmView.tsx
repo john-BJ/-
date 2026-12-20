@@ -24,17 +24,38 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
   const excluded = state.steps.filter((s) => !s.included)
   const conflicts = state.steps.filter((s) => s.conflict)
 
+  // 进入确认页从页头开始：不自动滚走（手机端不会跳过原图与页头）
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
+
   useEffect(() => {
     if (activeKey) return
     const first = state.steps.find((s) => s.conflict && !s.resolvedChoice) ?? state.steps[0]
     if (first) setActiveKey(first.key)
   }, [activeKey, state.steps])
 
-  useEffect(() => {
-    if (!activeKey) return
-    const el = document.querySelector(`[data-step-key="${activeKey}"]`)
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [activeKey])
+  const scrollToStep = (key: string) => {
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-step-key="${key}"]`)
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
+  }
+
+  /** 用户点原图 bbox 才高亮并滚动到对应步骤 */
+  function selectFromImage(key: string) {
+    setActiveKey(key)
+    scrollToStep(key)
+  }
+
+  /** 「去裁定」：展开第一个未裁定冲突步并居中（不自动展开其他步骤） */
+  function goResolve() {
+    const step = state.steps.find((s) => s.included && s.conflict && !s.resolvedChoice)
+    if (!step) return
+    if (!step.expanded) flow.toggleStepExpand(step.key)
+    setActiveKey(step.key)
+    scrollToStep(step.key)
+  }
 
   // 识别期预取（官方题源 + 模型解答）还在跑时，每 2.5s 读一次快照；跑完即停
   useEffect(() => {
@@ -90,7 +111,7 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             height={imgH}
             boxes={boxes}
             activeKey={activeKey}
-            onSelect={setActiveKey}
+            onSelect={selectFromImage}
           />
 
           <div className="meta-strip" style={{ marginTop: 10 }}>
@@ -132,6 +153,16 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
         </div>
 
         <div className="steps-col">
+          {unresolvedConflicts.length > 0 && (
+            <div className="conflict-alert" role="alert">
+              <span>
+                <strong>{unresolvedConflicts.length} 处待裁定</strong>：第 {unresolvedConflicts.join('、')} 步两个识别通道读数不一致，需要你点选正确的那一条。
+              </span>
+              <button className="btn btn-sm btn-primary" onClick={goResolve}>
+                去裁定
+              </button>
+            </div>
+          )}
           <div className="steps-head">
             <PanelHead eyebrow="回显确认" title="②b 回显确认" sub="全链路仅此一次人工确认" />
             <div className="row">

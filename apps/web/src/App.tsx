@@ -19,8 +19,9 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { TermsGate } from './components/TermsGate'
 import { useLayoutTier } from './features/responsive/useLayoutTier'
 import { Badge, Banner, Spinner, Stepper } from './components/ui'
+import { CalendarIcon, CameraIcon, CompassIcon, ListIcon } from './components/Icons'
 
-const STEPS = ['拍照上传', '双通道识别', '回显确认', '首次批改']
+const STEPS = ['拍题', '识别', '确认', '批改']
 
 export default function App() {
   useLayoutTier()
@@ -116,19 +117,21 @@ export default function App() {
             <span className="brand-mark">错</span>
             <div className="brand-text">
               <h1>错题本 · 费曼融合</h1>
-              <p>V4 · 诊断 + 掌握度验证</p>
+              <p>拍照诊断错题 · 复习验证掌握</p>
             </div>
           </div>
-          <span className={`mode-chip${state.meta?.is_mock ? '' : ' live'}`} style={{ marginLeft: 'auto' }}>
-            <i className="dot" />
-            {state.meta ? (state.meta.is_mock ? '演示模式' : '真实模型') : '连接中'}
-          </span>
+          {state.meta?.is_mock && (
+            <span className="mode-chip" style={{ marginLeft: 'auto' }}>
+              <i className="dot" />
+              演示模式
+            </span>
+          )}
         </header>
         <main className="shell">
           <LoginView onAuthed={setUser} />
         </main>
         <footer className="footnote">
-          V4：①拍照 → ②双通道识别 → ②b回显确认 → ③定位 → ④首次批改 → ⑤复习判题 → ⑥费曼两轮 → ⑦PDF
+          拍照 → 识别 → 确认 → 定位批改 → 艾宾浩斯复习 → 费曼两轮 → PDF 归档
         </footer>
       </>
     )
@@ -150,7 +153,7 @@ export default function App() {
           <span className="brand-mark">错</span>
           <div className="brand-text">
             <h1>错题本 · 费曼融合</h1>
-            <p>V4 · 诊断 + 掌握度验证</p>
+            <p>拍照诊断错题 · 复习验证掌握</p>
           </div>
         </div>
 
@@ -169,10 +172,12 @@ export default function App() {
           </button>
         </nav>
 
-        <span className={`mode-chip${state.meta?.is_mock ? '' : ' live'}`} title={state.meta?.mode.provider}>
-          <i className="dot" />
-          {state.meta ? (state.meta.is_mock ? '演示模式' : '真实模型') : '连接中'}
-        </span>
+        {state.meta?.is_mock && (
+          <span className="mode-chip" title={state.meta.mode.provider}>
+            <i className="dot" />
+            演示模式
+          </span>
+        )}
 
         <button className="user-chip" onClick={() => setSettingsOpen(true)} title="账号与设置">
           <span className="avatar-sm">{user.display_name.slice(0, 1)}</span>
@@ -271,7 +276,7 @@ export default function App() {
             {state.phase === 'grading' && (
               <div className="panel progress-wrap" style={{ textAlign: 'center' }}>
                 <div className="progress-hero">
-                  <div className="eyebrow">{state.redoOf ? 'Review' : 'Grading'}</div>
+                  <div className="eyebrow">{state.redoOf ? '复做判题' : '首次批改'}</div>
                   <h2>{state.redoOf ? '复做判题中' : '批改中'}</h2>
                   <p>{state.stageText || '正在处理'}</p>
                 </div>
@@ -303,8 +308,43 @@ export default function App() {
         )}
       </main>
 
+      <nav className="tabbar" aria-label="主导航">
+        <button
+          className={tab === 'flow' ? 'active' : ''}
+          aria-current={tab === 'flow' ? 'page' : undefined}
+          onClick={() => guard(() => navigate('/flow'))}
+        >
+          <CameraIcon size={20} />
+          <span>批改台</span>
+        </button>
+        <button
+          className={tab === 'ledger' ? 'active' : ''}
+          aria-current={tab === 'ledger' ? 'page' : undefined}
+          onClick={() => guard(() => navigate('/ledger'))}
+        >
+          <ListIcon size={20} />
+          <span>台账</span>
+        </button>
+        <button
+          className={tab === 'review' ? 'active' : ''}
+          aria-current={tab === 'review' ? 'page' : undefined}
+          onClick={() => guard(() => navigate('/review'))}
+        >
+          <CalendarIcon size={20} />
+          <span>今日复习</span>
+        </button>
+        <button
+          className={tab === 'bank' ? 'active' : ''}
+          aria-current={tab === 'bank' ? 'page' : undefined}
+          onClick={() => guard(() => navigate('/bank'))}
+        >
+          <CompassIcon size={20} />
+          <span>知识脉络</span>
+        </button>
+      </nav>
+
       <footer className="footnote">
-        V4 范围：①拍照 → ②双通道识别 → ②b回显确认 → ③定位 → ④首次批改 → ⑤艾宾浩斯复习与分步判题 → ⑥费曼两轮 → ⑦PDF
+        拍下错题 → 识别与确认 → 定位首错步 → 艾宾浩斯复习 → 费曼两轮重讲 → PDF 归档
       </footer>
       {state.toast && (
         <div className="toast" role="status">

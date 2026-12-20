@@ -100,6 +100,9 @@ async function run(width: number, height: number, tag: string) {
 
   await page.goto(BASE, { waitUntil: 'networkidle0', timeout: 30000 })
   await page.waitForSelector('.auth-card', { timeout: 15000 })
+  // 协议勾选后才能登录/体验演示账号
+  const agree = await page.$('.checkline input[type="checkbox"]')
+  if (agree) await agree.click()
   await measure(page, `${tag} login`)
   await shot(page, `${tag}-0-login`)
 
@@ -112,19 +115,11 @@ async function run(width: number, height: number, tag: string) {
 
   await page.waitForSelector('.sample-card')
   await page.evaluate(() => (document.querySelector('.sample-card') as HTMLButtonElement).click())
+  // V0.8.9：样本点击后自动上传 + 识别，不再停在预览卡 / 二次按钮
   await page.waitForFunction(
-    () => {
-      const b = Array.from(document.querySelectorAll('button')).find((x) =>
-        (x.textContent ?? '').includes('开始双通道识别'),
-      )
-      return b && !b.hasAttribute('disabled')
-    },
+    () => Boolean(document.querySelector('.progress-wrap') || document.querySelector('.step-card')),
     { timeout: 20000 },
   )
-  await shot(page, `${tag}-2-ready`)
-
-  await clickText(page, '开始双通道识别')
-  await page.waitForSelector('.progress-wrap', { timeout: 10000 })
   await shot(page, `${tag}-3-recognizing`)
 
   await page.waitForSelector('.step-card', { timeout: 40000 })
@@ -139,6 +134,27 @@ async function run(width: number, height: number, tag: string) {
   await wait(400)
   await shot(page, `${tag}-4b-confirm-steps`)
 
+  // V0.8.9：冲突裁定在步骤「详情」层；先点顶部提醒条「去裁定」再点候选
+  for (let guard = 0; guard < 10; guard++) {
+    const opened = await page.evaluate(() => {
+      const btn = Array.from(document.querySelectorAll('.conflict-alert button')).find((b) =>
+        (b.textContent ?? '').includes('去裁定'),
+      ) as HTMLButtonElement | undefined
+      if (!btn) return false
+      btn.click()
+      return true
+    })
+    if (!opened) break
+    await wait(350)
+    await page.evaluate(() => {
+      document.querySelectorAll('.conflict-box:not(.resolved)').forEach((box) => {
+        const btns = box.querySelectorAll('button.candidate')
+        if (btns[1]) (btns[1] as HTMLButtonElement).click()
+      })
+    })
+    await wait(350)
+  }
+  // 兜底：若页面仍有未裁定候选（无提醒条场景）直接点选
   await page.evaluate(() => {
     document.querySelectorAll('.conflict-box:not(.resolved)').forEach((box) => {
       const btns = box.querySelectorAll('button.candidate')

@@ -1,10 +1,22 @@
 import { useRef, useState } from 'react'
 import type { FlowApi } from '../store/useFlow'
-import { describeBytes, SHARPNESS_HINT } from '../lib/image'
-import { Badge, Banner, PanelHead, Spinner } from '../components/ui'
+import { assetUrl } from '../lib/api'
+import { Badge, Banner, Spinner } from '../components/ui'
 import { CameraCapture, canLiveCapture } from '../features/capture/CameraCapture'
 import { CropStep } from '../components/CropStep'
-import { assetUrl } from '../lib/api'
+import {
+  ArrowRightIcon,
+  CameraIcon,
+  CheckIcon,
+  GalleryIcon,
+  ReloadIcon,
+} from '../components/Icons'
+
+const TIPS = [
+  { title: '拍全题目和你的解答', desc: '题干、选项和你的每一步都留在框内' },
+  { title: '正对纸面，避开阴影', desc: '别让手或手机挡住公式，尽量避开反光' },
+  { title: '自动裁切与摆正', desc: '旋转后会自动重新框选，照片偏暗发灰会自动增强' },
+]
 
 export function UploadView({ flow }: { flow: FlowApi }) {
   const { state } = flow
@@ -14,167 +26,232 @@ export function UploadView({ flow }: { flow: FlowApi }) {
   const [liveOpen, setLiveOpen] = useState(false)
   const [liveOk] = useState(canLiveCapture)
 
-  const ready = Boolean(state.uploadMeta) && !state.uploading
-
-  // 选好图先框选：拖动方框圈住题目、旋转摆正，确认后才上传识别
+  // 选好图先框选：自动框出纸张范围 + 旋转摆正，确认后自动上传并识别
   if (state.pendingCrop) {
     return (
-      <section className="panel">
-        <PanelHead eyebrow="Step 1b" title="框选题目范围" sub="拖动方框只圈住这道题，框外不会被识别" />
+      <section className="panel crop-panel">
         <CropStep
           file={state.pendingCrop.file}
           isExam={state.pendingCrop.isExam}
           busy={state.uploading}
           onCancel={flow.cancelCrop}
+          onReplace={(f) => flow.replacePendingCrop(f, state.pendingCrop?.isExam ?? state.isExam)}
           onConfirm={(prepared) => void flow.applyCrop(prepared)}
         />
       </section>
     )
   }
 
+  // 上传或识别失败：照片与已上传结果保留，一键「重新上传并识别 / 重新识别」
+  const recovering = Boolean(state.prepared) && (Boolean(state.error) || Boolean(state.uploadMeta))
+
   return (
-    <div className="upload-grid">
-      <section className="panel">
-        <PanelHead eyebrow="Step 1" title="① 拍照上传错题" sub="可含已写的错解" />
+    <div className="upload-page">
+      <header className="upload-hero">
+        <div className="eyebrow">STEP 01 · 拍题录入</div>
+        <h1>拍下这道错题，剩下的交给它</h1>
+        <p className="hint">
+          选一张含题目和解答的照片 → 自动圈出纸张范围 → 识别题干、公式与手写步骤 → 由你确认后进入批改。
+        </p>
+      </header>
 
-        {state.error && (
-          <Banner tone="err">
-            <strong>{state.error.title}</strong>
-            {state.error.detail && <div style={{ marginTop: 2 }}>{state.error.detail}</div>}
-            {state.error.hint && <div className="hint" style={{ marginTop: 4 }}>{state.error.hint}</div>}
-          </Banner>
-        )}
+      <div className="upload-grid">
+        <section className="panel upload-panel">
+          {state.error && (
+            <Banner tone="err">
+              <strong>{state.error.title}</strong>
+              {state.error.detail && <div style={{ marginTop: 2 }}>{state.error.detail}</div>}
+              {state.error.hint && (
+                <div className="hint" style={{ marginTop: 4 }}>
+                  {state.error.hint}
+                </div>
+              )}
+            </Banner>
+          )}
 
-        {!state.prepared ? (
-          <>
-            <div
-              className={`dropzone${dragging ? ' dragging' : ''}`}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragging(false)
-                const f = e.dataTransfer.files?.[0]
-                if (f) void flow.pickFile(f, state.isExam)
-              }}
-            >
-              <div className="dz-icon">📷</div>
-              <p>把整道题拍进画面，包含题干与你的解答</p>
-              <div className="dz-actions">
-                <button className="btn btn-primary" onClick={() => cameraRef.current?.click()}>
-                  拍照
-                </button>
-                <button className="btn" onClick={() => galleryRef.current?.click()}>
-                  从相册选择
-                </button>
-                {liveOk && (
-                  <button className="btn" onClick={() => setLiveOpen(true)}>
-                    页内取景
+          {recovering && state.prepared ? (
+            <div className="recover-card">
+              <div className="recover-thumb">
+                <img src={state.prepared.url} alt="待重试的照片预览" />
+              </div>
+              <div className="recover-body">
+                <div className="recover-title">
+                  {state.uploadMeta ? '识别没有完成，照片已保留' : '上传没有完成，照片已保留'}
+                </div>
+                <div className="hint">
+                  {state.uploadMeta
+                    ? '可直接「重新识别」，已上传的照片不会重复上传。'
+                    : '可直接「重新上传并识别」，不需要重新拍题或重新框选。'}
+                </div>
+                <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => void flow.retryPipeline()}
+                    disabled={state.uploading}
+                  >
+                    {state.uploading ? <Spinner /> : <ReloadIcon size={16} />}
+                    {state.uploadMeta ? '重新识别' : '重新上传并识别'}
                   </button>
-                )}
-              </div>
-              <div className="hint" style={{ marginTop: 10 }}>
-                桌面端可直接拖拽图片到此处 · 单张 ≤ 12MB
+                  <button className="btn" onClick={flow.reset}>
+                    换一张
+                  </button>
+                </div>
               </div>
             </div>
-            <input
-              ref={cameraRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) void flow.pickFile(f, state.isExam)
-                e.target.value = ''
-              }}
-            />
-            <input
-              ref={galleryRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) void flow.pickFile(f, state.isExam)
-                e.target.value = ''
-              }}
-            />
-          </>
-        ) : (
-          <div className="preview-card">
-            <div className="preview-thumb">
-              <img src={state.prepared.url} alt="待识别照片预览" />
-            </div>
-            <div className="stack" style={{ gap: 10 }}>
-              <div className="row">
-                <Badge tone="ok">已压缩至长边 1800px</Badge>
-                {state.uploadMeta?.dedup_hit && <Badge tone="info">命中历史图片</Badge>}
-                {state.uploading && <Badge tone="neutral">上传中 {state.uploadPct}%</Badge>}
-              </div>
-              <dl className="kv">
-                <dt>尺寸</dt>
-                <dd>
-                  {state.prepared.width} × {state.prepared.height}
-                </dd>
-                <dt>体积</dt>
-                <dd>
-                  {describeBytes(state.prepared.originalBytes)} → {describeBytes(state.prepared.blob.size)}
-                </dd>
-                <dt>感知哈希</dt>
-                <dd className="mono">{state.prepared.phash}</dd>
-                <dt>清晰度</dt>
-                <dd>
-                  {state.prepared.sharpness}
-                  {state.prepared.sharpness < SHARPNESS_HINT && (
-                    <span style={{ color: 'var(--warn)' }}> · 偏低，建议重拍</span>
+          ) : (
+            <>
+              <div
+                className={`dropzone${dragging ? ' dragging' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragging(true)
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragging(false)
+                  const f = e.dataTransfer.files?.[0]
+                  if (f) void flow.pickFile(f, state.isExam)
+                }}
+              >
+                <div className="entry-grid">
+                  <button
+                    className="entry-card entry-primary"
+                    onClick={() => cameraRef.current?.click()}
+                  >
+                    <span className="entry-icon">
+                      <CameraIcon size={24} />
+                    </span>
+                    <span className="entry-text">
+                      <strong>拍照录入</strong>
+                      <small>打开相机，拍下题目与你的解答</small>
+                    </span>
+                    <ArrowRightIcon size={20} />
+                  </button>
+                  <button
+                    className="entry-card entry-secondary"
+                    onClick={() => galleryRef.current?.click()}
+                  >
+                    <span className="entry-icon">
+                      <GalleryIcon size={24} />
+                    </span>
+                    <span className="entry-text">
+                      <strong>从相册选择</strong>
+                      <small>相册照片、截图或作业</small>
+                    </span>
+                    <ArrowRightIcon size={20} />
+                  </button>
+                </div>
+
+                <div className="drag-hint">
+                  桌面端可直接把图片拖到这里 · JPG / PNG / WebP · 单张 ≤ 12MB
+                  {liveOk && (
+                    <>
+                      {' · '}
+                      <button className="link-btn" type="button" onClick={() => setLiveOpen(true)}>
+                        页内取景
+                      </button>
+                    </>
                   )}
-                </dd>
-              </dl>
+                </div>
 
-              {state.prepared.sharpness < SHARPNESS_HINT && (
-                <Banner tone="warn">
-                  照片可能偏糊，公式上标容易识别错。可以重拍一张，或继续（识别后需人工确认）。
-                </Banner>
-              )}
-              {state.uploadMeta?.dedup_hit && (
-                <Banner tone="info">
-                  这张图与之前的记录重复（感知哈希相近），已复用原图，不重复归档。
-                </Banner>
-              )}
-
-              <div className="row">
-                <button
-                  className="btn btn-primary"
-                  disabled={!ready}
-                  onClick={() => void flow.startRecognize()}
-                >
-                  {state.uploading ? <Spinner /> : null}
-                  {state.uploading ? '上传中…' : '开始双通道识别'}
-                </button>
-                <button className="btn" onClick={flow.reset}>
-                  换一张
-                </button>
+                <input
+                  ref={cameraRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void flow.pickFile(f, state.isExam)
+                    e.target.value = ''
+                  }}
+                />
+                <input
+                  ref={galleryRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void flow.pickFile(f, state.isExam)
+                    e.target.value = ''
+                  }}
+                />
               </div>
-            </div>
-          </div>
-        )}
 
-        <label className="checkline">
-          <input
-            type="checkbox"
-            checked={state.isExam}
-            onChange={(e) => flow.setExamFlag(e.target.checked)}
-          />
-          <span>
-            本题来自<strong>真题 / 考试原卷</strong>。勾选后仅作为来源标记，图片与文本仍会发送至第三方模型处理，
-            与题库比对仍可用。
-          </span>
-        </label>
-      </section>
+              <div className="exam-row">
+                <label className="exam-pill">
+                  <input
+                    type="checkbox"
+                    checked={state.isExam}
+                    onChange={(e) => flow.setExamFlag(e.target.checked)}
+                  />
+                  <span className="exam-pill-dot" aria-hidden="true" />
+                  <span>
+                    本题来自 <strong>真题 / 考试原卷</strong>
+                  </span>
+                </label>
+                <span className="hint">
+                  仅作来源标记；图片与识别文本会交给模型服务处理，用于和题库比对。
+                </span>
+              </div>
+
+              <ul className="upload-tips">
+                {TIPS.map((t) => (
+                  <li key={t.title}>
+                    <span className="tip-check">
+                      <CheckIcon size={14} />
+                    </span>
+                    <span>
+                      <strong>{t.title}</strong>
+                      <span className="hint"> · {t.desc}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+
+        <section className="panel sample-panel">
+          <div className="sample-head">
+            <div>
+              <div className="eyebrow">SAMPLE</div>
+              <h2>没有现成的题？用样本试一遍</h2>
+            </div>
+            <Badge tone="neutral">{state.meta?.samples.length ?? 0} 张</Badge>
+          </div>
+          <div className="hint" style={{ marginBottom: 10 }}>
+            点一张样本会自动上传并识别，直接跳到确认页。
+          </div>
+          {state.meta?.is_mock && (
+            <Banner tone="info">
+              演示模式：识别结果来自标注样本。配置模型密钥后自动切到真实模型。
+            </Banner>
+          )}
+          <div className="sample-grid compact">
+            {state.meta?.samples.map((s, i) => (
+              <button
+                key={s.sample_id}
+                className="sample-card"
+                disabled={state.uploading}
+                onClick={() => void flow.pickSample(s.sample_id, assetUrl(s.image_url), state.isExam)}
+              >
+                <span className="sample-idx">{i + 1}</span>
+                <div className="thumb">
+                  <img src={assetUrl(s.image_url)} alt={s.title} loading="lazy" />
+                </div>
+                <div className="meta">
+                  <span className="name">{s.title}</span>
+                  <span className="tag">{s.tag}</span>
+                </div>
+              </button>
+            ))}
+            {!state.meta && <div className="hint">正在加载样本…</div>}
+          </div>
+        </section>
+      </div>
 
       <CameraCapture
         open={liveOpen}
@@ -184,43 +261,6 @@ export function UploadView({ flow }: { flow: FlowApi }) {
           void flow.pickFile(f, state.isExam)
         }}
       />
-
-      <section className="panel">
-        <PanelHead
-          eyebrow="Demo Set"
-          title={state.meta?.is_mock ? '演示样本（8 条）' : '样本'}
-          sub={
-            state.meta?.is_mock
-              ? '当前未配置模型密钥，识别结果来自标注样本'
-              : undefined
-          }
-        />
-        {state.meta?.is_mock && (
-          <Banner tone="info">
-            演示模式：8 条样本覆盖手写、公式、涂改、低置信、双通道冲突、题库未命中。填入{' '}
-            <code className="mono">.env</code> 密钥后自动切到真实模型。
-          </Banner>
-        )}
-        <div className="sample-grid">
-          {state.meta?.samples.map((s) => (
-            <button
-              key={s.sample_id}
-              className="sample-card"
-              disabled={state.uploading}
-              onClick={() => void flow.pickSample(s.sample_id, assetUrl(s.image_url), state.isExam)}
-            >
-              <div className="thumb">
-                <img src={assetUrl(s.image_url)} alt={s.title} />
-              </div>
-              <div className="meta">
-                <span className="name">{s.title}</span>
-                <span className="tag">{s.tag}</span>
-              </div>
-            </button>
-          ))}
-          {!state.meta && <div className="hint">正在加载样本…</div>}
-        </div>
-      </section>
     </div>
   )
 }

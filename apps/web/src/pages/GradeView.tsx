@@ -5,6 +5,7 @@ import { Tex } from '../components/Tex'
 import { AiSolutionSteps } from '../components/AiSolutionSteps'
 import { Badge, Banner, ConfidenceMeter, PanelHead, Spinner } from '../components/ui'
 import { exportSinglePdf } from '../lib/pdf'
+import { DownloadIcon } from '../components/Icons'
 import type { GradeResult, OrigStep, SimilarResult } from '../lib/types'
 
 const AUDIT_MODE_LABEL: Record<string, string> = {
@@ -208,27 +209,40 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
           </section>
 
           {locate && (
-            <section className="panel">
-              <PanelHead eyebrow="溯源" title="溯源与知识点" sub={locate.source.license_note} />
-              <div className="row" style={{ gap: 6 }}>
-                {kpList.map((k) => (
-                  <Badge key={k} tone="neutral">
-                    {k}
-                  </Badge>
-                ))}
-                {kpList.length === 0 && <span className="hint">暂无知识标签（可回到确认页补标签）</span>}
+            <details className="panel grade-fold">
+              <summary>
+                <span className="fold-title">溯源与知识点</span>
+                <span className="hint">
+                  {kpList.length > 0 ? `${kpList.slice(0, 3).join(' / ')}${kpList.length > 3 ? ` 等 ${kpList.length} 个` : ''}` : '暂无知识标签'}
+                  {' · '}
+                  {locate.hit ? `题库命中 ${locate.question_id}` : '模型独立解答'}
+                </span>
+              </summary>
+              <div className="fold-body">
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  {kpList.map((k) => (
+                    <Badge key={k} tone="neutral">
+                      {k}
+                    </Badge>
+                  ))}
+                  {kpList.length === 0 && <span className="hint">暂无知识标签（可回到确认页补标签）</span>}
+                </div>
+                <dl className="kv" style={{ marginTop: 12 }}>
+                  <dt>题目来源</dt>
+                  <dd>{locate.hit ? `自建题库 · ${locate.question_id}` : '模型独立解答（未与原题互校）'}</dd>
+                  <dt>检索得分</dt>
+                  <dd className="mono">{locate.meta.score.toFixed(3)}</dd>
+                  <dt>双路互校</dt>
+                  <dd className="hint">{locate.meta.dual_retrieval.reason}</dd>
+                  {locate.source.license_note && (
+                    <>
+                      <dt>题源说明</dt>
+                      <dd className="hint">{locate.source.license_note}</dd>
+                    </>
+                  )}
+                </dl>
               </div>
-              <dl className="kv" style={{ marginTop: 12 }}>
-                <dt>题目来源</dt>
-                <dd>
-                  {locate.hit ? `自建题库 · ${locate.question_id}` : '模型独立解答（未与原题互校）'}
-                </dd>
-                <dt>检索得分</dt>
-                <dd className="mono">{locate.meta.score.toFixed(3)}</dd>
-                <dt>双路互校</dt>
-                <dd className="hint">{locate.meta.dual_retrieval.reason}</dd>
-              </dl>
-            </section>
+            </details>
           )}
         </div>
 
@@ -374,8 +388,14 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
               <button className="btn" title="⑤ 复做后按节点判题" onClick={() => onRedo?.(grade.task_id)}>
                 现在复做一遍
               </button>
-              <button className="btn" disabled title="⑦ PDF 归档（下一阶段）">
-                导出 PDF
+              <button
+                className="btn"
+                title="⑦ 单题 PDF 归档：单题导出，归档到我的数据"
+                onClick={() => void exportPdf()}
+                disabled={pdfBusy}
+              >
+                {pdfBusy ? <Spinner /> : <DownloadIcon size={15} />}
+                {pdfBusy ? '生成中…' : '导出 PDF'}
               </button>
               <button
                 className="btn"

@@ -2,6 +2,45 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.8.9] - 2026-12-20
+
+基线 `0.8.0`（`24e73af`）。本轮是**纯前端体验与视觉收敛**，不改服务端路由、数据表/字段、判题语义、认证与协议，无需迁移数据。
+
+### 拍题主链路：一次确认，自动上传并识别
+
+- `store/useFlow.ts`：新增 `runPipeline(prepared, { sampleId, isExam, cropped })`、`runRecognize(meta, isExam, seq)`、`retryPipeline()`、`replacePendingCrop()`、`failToRecovery()`；`runSeqRef` 代次守卫让 reset / startRedo / hydrateFromTask 之后的在途上传进度、识别轮询、知识标签轮询静默失效；上传失败保留 `prepared`、识别失败保留 `uploadMeta`，供恢复卡一键重试；`pollKnowledgeTags` 支持代次校验；12MB 提示改为「手机可在相册里裁切，或直接使用页内取景」。
+- `pages/UploadView.tsx`：删除「识别前预览卡」（尺寸/体积/phash/清晰度原始值/「开始双通道识别」）；新增引导头、双入口拍题卡（拍照录入 / 从相册选择）、拖拽提示行、真题/原卷开关胶囊、三条拍题要点、紧凑样本区（4 列 / 手机横滑 / 序号角标）；失败恢复卡（缩略图 + 原因 + 重新上传并识别/重新识别 + 换一张）。
+- `pages/RecognizeView.tsx`：合并上传与识别为统一进度页——扫描插画 + 阶段清单（新增「上传并优化照片」，保留原六阶段）、百分比（上传 `uploadPct×0.24`，识别 `26+task.progress×0.66`，succeeded 95%）、已用时、每 4.2 秒轮播贴士、「取消，返回重选」；`aria-live` 与 `role="progressbar"`。
+
+### 智能框选、照片检查与自动增强
+
+- `lib/image.ts`：新增 `detectContentRect()`（160px 缩略图、外围 6% 环带背景统计、亮区包围盒、3 邻域平滑、面积 8%–98.5% 与回退整张 3% 安全边、按旋转后坐标输出）；新增 `classifyPhotoMetrics()`（纯函数）/`analyzePhoto()`（清晰度 160/70、亮度 92/70/248、对比度 6/4.2、短边 800/600 四档）、`PHOTO_ISSUE_TEXT`、`PhotoQuality`；新增 `enhanceCanvas()`（直方图 0.5%/99.5% 分位拉伸 + 暗光 gamma，干净白纸扫描件自动跳过，256 项 LUT 一次遍历）；`cropToPrepared()` 应用增强并在成片上计算 `quality`；客户端降采样长边 `LONG_EDGE` 由 1800 对齐服务端 1600，`PreparedImage` 增加可选 `quality`。
+- `components/CropStep.tsx`：重写为两栏布局（左：画布 + 工具条 + 主按钮 + 重拍/换一张/取消；右：自动框选说明 + 照片检查卡 + 拍题贴士）；旋转/换图自动重算智能框选；框内占比角标；照片检查胶囊与最多 2 条可执行建议；`onReplace` 支持框选页内直接换图；手机端顺序为 原图 → 工具 → 主按钮 → 照片检查。
+- `components/Icons.tsx`（新增）：相机 / 相册 / 箭头 / 旋转 / 翻转 / 裁剪 / 整张 / 勾选 / 锁 / 下载 / 刷新 / 列表 / 日历 / 知识脉络等线性图标。
+
+### 确认页、批改页与导航视觉
+
+- `pages/ConfirmView.tsx`：删除进页自动 `scrollIntoView`，挂载 `scrollTo(0, 0)`；仅点原图 bbox 或提醒条时滚动到对应步骤详情；未裁定冲突时顶部新增 `.conflict-alert` 提醒条与「去裁定」（自动展开首个未裁定步骤并居中）；点卡片仅高亮不滚动。
+- `pages/GradeView.tsx`：`next-steps` 中置灰「PDF 归档（下一阶段）」改为真实 `exportPdf()`（带生成中状态与下载图标）；「溯源与知识点」折叠为默认收起的 `<details class="grade-fold">`，摘要行显示知识标签与题源命中。
+- `App.tsx`：步骤条文案改为「拍题 / 识别 / 确认 / 批改」；品牌副题由工程代号改为「拍照诊断错题 · 复习验证掌握」；真实模式隐藏「真实模型」徽章（仅演示模式显示）；新增移动端底部四项 `.tabbar`（批改台 / 台账 / 今日复习 / 知识脉络）；页脚文案去工程化。
+- `pages/LoginView.tsx`：「What you get」改为「使用说明」，四步说明改为学生语言，更新「PDF 归档与同类题推荐已开放」说明，真实模式隐藏模式徽章。
+- `styles/theme.css`（新增，入口 `main.tsx` 最后加载）：统一按钮/输入/面板焦点环与过渡、`prefers-reduced-motion` 降级、扫描线动画与贴士淡入、首页/恢复卡/框选/进度/冲突提醒/折叠面板样式；≤767px 隐藏顶栏 `.tabs`、启用底部 `.tabbar`、`.mobile-actionbar` 上移到标签栏之上、品牌文字保留；`tokens.css` 新增 `--tabbar-h`、`--focus-ring`、`--ease-out`；`--r-lg` 统一为 16px。
+
+### 测试与验收
+
+- 新增 `tests/unit/photo-quality.test.ts`（6 例：清晰通过、偏糊、清晰度一般、偏暗/过暗、过亮、低对比/低分辨率）。
+- `scripts/qa-ui.ts`：适配协议勾选与「点样本 → 自动识别」新链路；冲突裁定改为循环点「去裁定」再选候选。
+- `scripts/qa-errors.ts`：适配协议勾选与新流程（选图进入框选页 → 识别这道题 → 演示模式非样本报错 → 恢复卡）。
+- 验收结果：`pnpm run build` ✅；`pnpm --filter @cuoti/server typecheck` ✅；`pnpm run test:unit` **106/106**；`test:templates` 23/23；`test:symbols` 8/8；`test:full`（BASE 指向隔离 mock 服务）8 条样本全闭合；`test:multi` 21/21；`test:wrong-steps` 32/32；`test:ui` 桌面 1440×1000 与手机 375×812 主流程无横向溢出、无 console/page 报错；`test:errors` 4/4；`pnpm run check:secrets` 通过。
+
+### 兼容性与注意事项
+
+- **接口与数据零变更**：所有 `/api/*` 请求/响应结构、数据库字段与权限模型未改，旧数据可直接使用；无需数据库迁移。
+- **交互路径变化**：识别前预览卡已移除；框选确认后自动上传并识别。上传/识别失败保留原照片（与已上传结果），在首页恢复卡重试；「取消，返回重选」在进度页提供。
+- **尺寸口径**：客户端长边压缩从 1800 调整为 1600，与服务端 `normalizeForVision` 的 `maxLongEdge: 1600` 一致；服务端逻辑不变。
+- **移动端**：≤767px 顶栏不再显示四个 tab，改用底部标签栏；其他断点布局不变。
+- **缓存**：前端静态资源哈希随构建变化；旧 Service Worker 缓存由现有更新提示/刷新处理。本次不调整 `sw.js` 策略。
+
 ## [0.8.0] - 2026-12-20
 
 基线 `0.7.8`（`828d24a`）。本轮包含两项：**账号系统由邮箱改为本站账户名**，以及**费曼追问泄漏修复与相关性加固**（详见 `账号系统改造与费曼追问检查报告.md`）。

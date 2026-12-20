@@ -48,4 +48,7 @@
 
   --topbar-h: 64px;
   --shell-max: 1320px;
+  --tabbar-h: 60px;
+  --focus-ring: 0 0 0 3px rgba(153, 60, 29, 0.22);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }

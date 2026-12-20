@@ -337,16 +337,16 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
       </section>
 
       <aside className="auth-side">
-        <div className="eyebrow">What you get</div>
+        <div className="eyebrow">使用说明</div>
         <h2>一道错题，四步走完</h2>
         <ol className="auth-steps">
           <li>
-            <b>① 拍照上传</b>
-            <span>EXIF 校正、降采样、感知哈希去重后归档</span>
+            <b>① 拍题录入</b>
+            <span>拍照或选图，自动框出题目范围；偏暗发灰会自动增强</span>
           </li>
           <li>
-            <b>② 双通道识别</b>
-            <span>DeepSeek-OCR 转写版面文字，GLM-5.3-Flash 读手写过程</span>
+            <b>② 识别题目与步骤</b>
+            <span>题干、公式与手写过程一并识别，等待页展示阶段进度与用时</span>
           </li>
           <li>
             <b>②b 回显确认</b>
@@ -359,14 +359,16 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
         </ol>
         <div className="auth-note">
           <div className="row" style={{ gap: 8 }}>
-            <span className={`mode-chip${meta?.is_mock ? '' : ' live'}`}>
-              <i className="dot" />
-              {meta ? (meta.is_mock ? '演示模式' : '真实模型') : '连接中'}
-            </span>
-            <span className="hint">存储：服务端 · 多用户隔离</span>
+            {meta?.is_mock && (
+              <span className="mode-chip">
+                <i className="dot" />
+                演示模式
+              </span>
+            )}
+            <span className="hint">数据保存在服务端，各账号互相隔离</span>
           </div>
           <p className="hint" style={{ marginTop: 8 }}>
-            已实现 ①–⑥ 与错题台账；PDF 归档与整卷导入暂未开放。
+            已实现拍照批改、艾宾浩斯复习、费曼两轮、错题台账、PDF 归档与同类题推荐；整卷导入暂未开放。
           </p>
         </div>
       </aside>

@@ -53,6 +53,9 @@ async function main() {
   const page = await browser.newPage()
   await page.goto(BASE, { waitUntil: 'networkidle0' })
   await page.waitForSelector('.auth-card')
+  // 协议勾选后才能登录/体验演示账号
+  const agree = await page.$('.checkline input[type="checkbox"]')
+  if (agree) await agree.click()
   await page.evaluate(() => {
     const b = Array.from(document.querySelectorAll('button')).find((x) =>
       (x.textContent ?? '').includes('用演示账号体验'),
@@ -65,26 +68,29 @@ async function main() {
   const inputs = await page.$$('input[type=file]')
   check('存在两个文件输入（拍照 + 相册）', inputs.length === 2, `实际 ${inputs.length}`)
   await inputs[1].uploadFile(path.join(OUT, 'desktop-0-login.png'))
+  // V0.8.9：选图先进入框选页（智能框选 + 照片检查），确认后自动上传识别
+  await page.waitForSelector('.crop-wrap', { timeout: 20000 })
   await page.waitForFunction(
     () => {
       const b = Array.from(document.querySelectorAll('button')).find((x) =>
-        (x.textContent ?? '').includes('开始双通道识别'),
+        (x.textContent ?? '').includes('识别这道题'),
       )
       return b && !b.hasAttribute('disabled')
     },
     { timeout: 20000 },
   )
+  check('选图进入框选页（含照片检查）', (await page.$('.photo-quality')) !== null)
 
   await page.evaluate(() => {
     const b = Array.from(document.querySelectorAll('button')).find((x) =>
-      (x.textContent ?? '').includes('开始双通道识别'),
+      (x.textContent ?? '').includes('识别这道题'),
     )
     ;(b as HTMLButtonElement).click()
   })
   await page.waitForSelector('.banner-err', { timeout: 30000 })
   const text = await page.evaluate(() => document.querySelector('.banner-err')?.textContent ?? '')
   check('演示模式上传非样本图片 → 明确报错', text.includes('未绑定样本') || text.includes('识别失败'), text.slice(0, 60))
-  check('错误态仍停留在上传页，可重试', await page.$('.dropzone, .preview-card') !== null)
+  check('失败后保留照片恢复卡，可一键重试', (await page.$('.recover-card')) !== null)
   await page.screenshot({ path: path.join(OUT, 'error-no-sample.png') })
 
   await browser.close()

@@ -211,6 +211,8 @@ const nextKey = () => `s${++seq}`
 export function useFlow() {
   const [state, setState] = useState<FlowState>(EMPTY)
   const preparedRef = useRef<PreparedImage | null>(null)
+  /** 流水线代次守卫：重置/复做/切题时递增，让在途上传与轮询回调静默失效 */
+  const runSeqRef = useRef(0)
   const stepsRef = useRef<EditableStep[]>([])
   stepsRef.current = state.steps
 
@@ -239,42 +241,17 @@ export function useFlow() {
 
   /* ------------------------------ 选图 / 上传 ------------------------------ */
 
-  const doUpload = useCallback(
-    async (prepared: PreparedImage, sampleId: string | null, isExam: boolean, cropped = false) => {
-      patch({ uploading: true, uploadPct: 0, error: null })
-      try {
-        const meta = (await api.upload(
-          prepared.blob,
-          prepared.name,
-          { sampleId, phash: prepared.phash, isExam, cropped },
-          (pct) => patch({ uploadPct: pct }),
-        )) as UploadMeta
-        try {
-          const signed = await api.signImage(meta.image_id)
-          meta.image_src = signed.url
-        } catch {
-          meta.image_src = ''
-        }
-        patch({
-          pendingCrop: null,
-          uploadMeta: meta,
-          uploading: false,
-          uploadPct: 100,
-          sampleId,
-          isExam,
-          phase: 'upload',
-        })
-      } catch (e) {
-        const err = e as ApiError
-        patch({
-          uploading: false,
-          error: {
-            title: '图片上传失败',
-            detail: err.message,
-            hint: err.code === 'FILE_TOO_LARGE' ? '请压缩后重试，或换一张照片' : undefined,
-          },
-        })
-      }
+  const rejectTooLarge = useCallback(
+    (file: File): boolean => {
+      if (file.size <= MAX_UPLOAD_BYTES) return false
+      patch({
+        error: {
+          title: '原图超过 12MB',
+          detail: '请压缩或重新拍摄后再上传',
+          hint: '手机可在相册里裁切，或直接使用页内取景',
+        },
+      })
+      return true
     },
     [patch],
   )
@@ -283,36 +260,245 @@ export function useFlow() {
     async (file: File, isExam: boolean) => {
       patch({ error: null })
       // 原图就超过 12MB 时直接提示，不发起请求（BUG-07）
-      if (file.size > MAX_UPLOAD_BYTES) {
-        patch({
-          error: {
-            title: '原图超过 12MB',
-            detail: '请压缩或重新拍摄后再上传',
-            hint: '手机可在相册里裁切或使用“小图”模式',
-          },
-        })
-        return
-      }
+      if (rejectTooLarge(file)) return
       // 先进入框选步骤：用户确认范围并摆正后才上传（见 applyCrop）
-      patch({ pendingCrop: { file, isExam }, error: null, uploadMeta: null, prepared: null })
+      patch({ pendingCrop: { file, isExam }, error: null, uploadMeta: null, prepared: null, uploadPct: 0, uploading: false })
     },
-    [patch],
+    [patch, rejectTooLarge],
   )
 
-  /** 框选完成 → 裁切/旋转 → 上传 */
-  const applyCrop = useCallback(
-    async (prepared: PreparedImage) => {
-      const isExam = state.pendingCrop?.isExam ?? state.isExam
-      preparedRef.current = prepared
-      patch({ prepared, sampleId: null, uploadMeta: null, isExam })
-      await doUpload(prepared, null, isExam, true)
+  /** 框选页内「重拍 / 换一张」：直接替换当前原图，不退回首页 */
+  const replacePendingCrop = useCallback(
+    (file: File, isExam: boolean) => {
+      patch({ error: null })
+      if (rejectTooLarge(file)) return
+      if (preparedRef.current) {
+        URL.revokeObjectURL(preparedRef.current.url)
+        preparedRef.current = null
+      }
+      patch({ pendingCrop: { file, isExam }, error: null, uploadMeta: null, prepared: null, uploadPct: 0, uploading: false })
     },
-    [doUpload, patch, state.pendingCrop, state.isExam],
+    [patch, rejectTooLarge],
   )
 
   const cancelCrop = useCallback(() => {
     patch({ pendingCrop: null, prepared: null, error: null })
   }, [patch])
+
+  /** 失败回到首页恢复卡：prepared 保留可重试，uploadMeta 有值则不重复上传 */
+  const failToRecovery = useCallback(
+    (title: string, e: unknown, fallbackHint?: string) => {
+      const err = e as ApiError
+      const message = err?.message || (e instanceof Error ? e.message : '未知错误')
+      patch({
+        phase: 'upload',
+        uploading: false,
+        error: { title, detail: message, hint: err?.hint ?? fallbackHint },
+      })
+    },
+    [patch],
+  )
+
+  /** T1：识别完成后轮询后台知识标签（2s 间隔，最多 6 次，直到非 running） */
+  const pollKnowledgeTags = useCallback(
+    async (taskId: string, seq?: number) => {
+      const alive = () => seq === undefined || runSeqRef.current === seq
+      for (let i = 0; i < 6; i++) {
+        try {
+          const r = await api.knowledgeTags(taskId)
+          if (!alive()) return
+          patch({
+            knowledgeTags: {
+              state: r.state,
+              knowledge_points: r.knowledge_points ?? [],
+              tag_ids: r.tag_ids ?? [],
+              source: r.source ?? 'none',
+              confidence: r.confidence ?? 0,
+              notice: r.notice ?? null,
+            },
+          })
+          if (r.state !== 'running') return
+        } catch {
+          return
+        }
+        await new Promise((res) => setTimeout(res, 2000))
+        if (!alive()) return
+      }
+    },
+    [patch],
+  )
+
+  /** 识别任务：识别等待页统一展示上传/识别阶段；失败保留 prepared/uploadMeta 供恢复卡重试 */
+  const runRecognize = useCallback(
+    async (meta: UploadMeta, isExam: boolean, seq: number) => {
+      const alive = () => runSeqRef.current === seq
+      patch({ phase: 'recognizing', uploading: false, task: null, error: null, stageText: '正在识别题干与公式' })
+      try {
+        const { task_id } = await api.recognize(meta.image_id, isExam)
+        if (!alive()) return
+        const done = await pollTask(task_id, (t) => {
+          if (alive()) setState((s) => ({ ...s, task: t, stageText: t.stage }))
+        })
+        if (!alive()) return
+        if (done.status === 'failed') {
+          patch({
+            phase: 'upload',
+            task: done,
+            error: {
+              title: '识别失败',
+              detail: done.error?.message ?? '未知错误',
+              hint: done.error?.hint ?? '照片已保留，可点「重新识别」再试一次',
+            },
+          })
+          return
+        }
+        const rec = await api.recognition(task_id)
+        if (!alive()) return
+        // 多题切分：以服务端 questions[] 为准；旧记录/旧 mock 无 questions 时包装为单题
+        const ocrStem = rec.channel_ocr.stem.map((b) => b.text).join('')
+        const qs: SubQuestion[] = rec.questions?.length
+          ? rec.questions
+          : [
+              {
+                sub_id: 'q1',
+                idx: 1,
+                bbox: null,
+                stem_text: ocrStem,
+                question_type: 'unknown',
+                steps: rec.channel_vision.steps,
+                removed_marks: rec.channel_vision.removed_marks,
+                logical_steps: rec.channel_vision.logical_steps ?? [],
+                diff: rec.diff,
+              },
+            ]
+        const first = qs[0]
+        const firstStem = ocrStem || first.stem_text || ''
+        if (qs.length > 1 || isDirectType(first.question_type)) {
+          // 多题，或单题选择题/填空题：进入多题结果页（直接出答案+解析 / 逐题确认）
+          patch({
+            phase: 'multi',
+            recognition: rec,
+            subQuestions: qs,
+            activeSubId: null,
+            directAnswers: {},
+            doneSubIds: [],
+            steps: [],
+            removedMarks: [],
+            task: done,
+            stemDraft: firstStem,
+            prefetch: rec.meta.prefetch ?? null,
+            knowledgeTags: rec.meta.knowledge_tags ?? null,
+            error: null,
+          })
+          void pollKnowledgeTags(rec.task_id, seq)
+          return
+        }
+        // 单题解答题：原确认页流程不变
+        patch({
+          phase: 'confirming',
+          recognition: rec,
+          subQuestions: qs,
+          activeSubId: null,
+          steps: buildEditableSteps(rec, first),
+          removedMarks: first.removed_marks ?? rec.channel_vision.removed_marks,
+          task: done,
+          stemDraft: firstStem,
+          prefetch: rec.meta.prefetch ?? null,
+          knowledgeTags: rec.meta.knowledge_tags ?? null,
+        })
+        void pollKnowledgeTags(rec.task_id, seq)
+      } catch (e) {
+        if (!alive()) return
+        const err = e as ApiError
+        patch({
+          phase: 'upload',
+          error: {
+            title: '识别任务失败',
+            detail: err?.message ?? '未知错误',
+            hint: err?.hint ?? '照片已保留，可点「重新识别」再试一次',
+          },
+        })
+      }
+    },
+    [patch, pollKnowledgeTags],
+  )
+
+  /**
+   * 统一流水线（一次确认，自动上传并识别）：
+   * 框选点「识别这道题」/ 点样本 → 进度页连续完成 上传→识别→进入确认页，不再停在识别前预览卡。
+   */
+  const runPipeline = useCallback(
+    async (prepared: PreparedImage, opts: { sampleId: string | null; isExam: boolean; cropped: boolean }) => {
+      const seq = ++runSeqRef.current
+      const alive = () => runSeqRef.current === seq
+      if (preparedRef.current && preparedRef.current.url && preparedRef.current.url !== prepared.url) {
+        URL.revokeObjectURL(preparedRef.current.url)
+      }
+      preparedRef.current = prepared
+      const { sampleId, isExam, cropped } = opts
+      patch({
+        phase: 'recognizing',
+        prepared,
+        pendingCrop: null,
+        sampleId,
+        isExam,
+        uploading: true,
+        uploadPct: 0,
+        uploadMeta: null,
+        task: null,
+        error: null,
+        stageText: '正在上传并优化照片',
+      })
+      try {
+        const meta = (await api.upload(
+          prepared.blob,
+          prepared.name,
+          { sampleId, phash: prepared.phash, isExam, cropped },
+          (pct) => {
+            if (alive()) patch({ uploadPct: pct })
+          },
+        )) as UploadMeta
+        if (!alive()) return
+        try {
+          const signed = await api.signImage(meta.image_id)
+          meta.image_src = signed.url
+        } catch {
+          meta.image_src = ''
+        }
+        if (!alive()) return
+        patch({ uploadMeta: meta, uploading: false, uploadPct: 100, sampleId, isExam, stageText: '照片已上传，正在等待服务端识别' })
+        await runRecognize(meta, isExam, seq)
+      } catch (e) {
+        if (!alive()) return
+        failToRecovery('图片上传失败', e, '照片已保留，点「重新上传并识别」即可重试，无需重拍')
+      }
+    },
+    [failToRecovery, patch, runRecognize],
+  )
+
+  /** 恢复卡一键重试：已上传则只「重新识别」，否则「重新上传并识别」 */
+  const retryPipeline = useCallback(async () => {
+    if (!state.prepared) return
+    if (state.uploadMeta) {
+      const seq = ++runSeqRef.current
+      await runRecognize(state.uploadMeta, state.isExam, seq)
+      return
+    }
+    await runPipeline(state.prepared, {
+      sampleId: state.sampleId,
+      isExam: state.isExam,
+      cropped: state.sampleId ? false : true,
+    })
+  }, [runPipeline, runRecognize, state.isExam, state.prepared, state.sampleId, state.uploadMeta])
+
+  /** 框选完成 → 裁切/旋转 → 自动上传 + 识别 */
+  const applyCrop = useCallback(
+    async (prepared: PreparedImage) => {
+      const isExam = state.pendingCrop?.isExam ?? state.isExam
+      await runPipeline(prepared, { sampleId: null, isExam, cropped: true })
+    },
+    [runPipeline, state.isExam, state.pendingCrop],
+  )
 
   const pickSample = useCallback(
     async (sampleId: string, imageUrlPath: string, isExam: boolean) => {
@@ -338,11 +524,10 @@ export function useFlow() {
             .slice(0, 16)
             .padEnd(16, '0'),
         }
-        preparedRef.current = prepared
-        patch({ prepared, sampleId, isExam })
-        await doUpload(prepared, sampleId, isExam)
+        await runPipeline(prepared, { sampleId, isExam, cropped: false })
       } catch (e) {
         patch({
+          phase: 'upload',
           uploading: false,
           error: {
             title: '演示样本加载失败',
@@ -352,123 +537,10 @@ export function useFlow() {
         })
       }
     },
-    [doUpload, patch],
+    [patch, runPipeline],
   )
 
-  const setExamFlag = useCallback(
-    (v: boolean) => patch({ isExam: v }),
-    [patch],
-  )
-
-  /* -------------------------------- 识别 -------------------------------- */
-
-  /** T1：识别完成后轮询后台知识标签（2s 间隔，最多 6 次，直到非 running） */
-  const pollKnowledgeTags = useCallback(
-    async (taskId: string) => {
-      for (let i = 0; i < 6; i++) {
-        try {
-          const r = await api.knowledgeTags(taskId)
-          patch({
-            knowledgeTags: {
-              state: r.state,
-              knowledge_points: r.knowledge_points ?? [],
-              tag_ids: r.tag_ids ?? [],
-              source: r.source ?? 'none',
-              confidence: r.confidence ?? 0,
-              notice: r.notice ?? null,
-            },
-          })
-          if (r.state !== 'running') return
-        } catch {
-          return
-        }
-        await new Promise((res) => setTimeout(res, 2000))
-      }
-    },
-    [patch],
-  )
-
-  const startRecognize = useCallback(async () => {
-    if (!state.uploadMeta) return
-    patch({ phase: 'recognizing', error: null, task: null, stageText: '提交识别任务' })
-    try {
-      const { task_id } = await api.recognize(state.uploadMeta.image_id, state.isExam)
-      const done = await pollTask(task_id, (t) =>
-        setState((s) => ({ ...s, task: t, stageText: t.stage })),
-      )
-      if (done.status === 'failed') {
-        patch({
-          phase: 'upload',
-          error: {
-            title: '识别失败',
-            detail: done.error?.message ?? '未知错误',
-            hint: done.error?.hint,
-          },
-        })
-        return
-      }
-      const rec = await api.recognition(task_id)
-      // 多题切分：以服务端 questions[] 为准；旧记录/旧 mock 无 questions 时包装为单题
-      const ocrStem = rec.channel_ocr.stem.map((b) => b.text).join('')
-      const qs: SubQuestion[] = rec.questions?.length
-        ? rec.questions
-        : [
-            {
-              sub_id: 'q1',
-              idx: 1,
-              bbox: null,
-              stem_text: ocrStem,
-              question_type: 'unknown',
-              steps: rec.channel_vision.steps,
-              removed_marks: rec.channel_vision.removed_marks,
-              logical_steps: rec.channel_vision.logical_steps ?? [],
-              diff: rec.diff,
-            },
-          ]
-      const first = qs[0]
-      const firstStem = ocrStem || first.stem_text || ''
-      if (qs.length > 1 || isDirectType(first.question_type)) {
-        // 多题，或单题选择题/填空题：进入多题结果页（直接出答案+解析 / 逐题确认）
-        patch({
-          phase: 'multi',
-          recognition: rec,
-          subQuestions: qs,
-          activeSubId: null,
-          directAnswers: {},
-          doneSubIds: [],
-          steps: [],
-          removedMarks: [],
-          task: done,
-          stemDraft: firstStem,
-          prefetch: rec.meta.prefetch ?? null,
-          knowledgeTags: rec.meta.knowledge_tags ?? null,
-          error: null,
-        })
-        void pollKnowledgeTags(rec.task_id)
-        return
-      }
-      // 单题解答题：原确认页流程不变
-      patch({
-        phase: 'confirming',
-        recognition: rec,
-        subQuestions: qs,
-        activeSubId: null,
-        steps: buildEditableSteps(rec, first),
-        removedMarks: first.removed_marks ?? rec.channel_vision.removed_marks,
-        task: done,
-        stemDraft: firstStem,
-        prefetch: rec.meta.prefetch ?? null,
-        knowledgeTags: rec.meta.knowledge_tags ?? null,
-      })
-      void pollKnowledgeTags(rec.task_id)
-    } catch (e) {
-      const err = e as ApiError
-      patch({
-        phase: 'upload',
-        error: { title: '识别任务失败', detail: err.message, hint: err.hint },
-      })
-    }
-  }, [patch, state.uploadMeta])
+  const setExamFlag = useCallback((v: boolean) => patch({ isExam: v }), [patch])
 
   /* ------------------------------ 步骤编辑 ------------------------------ */
 
@@ -862,6 +934,7 @@ export function useFlow() {
   /* -------------------------------- 重置 -------------------------------- */
 
   const startRedo = useCallback((gradeTaskId: string) => {
+    runSeqRef.current += 1
     if (preparedRef.current) URL.revokeObjectURL(preparedRef.current.url)
     preparedRef.current = null
     setState((s) => ({ ...EMPTY, meta: s.meta, phase: 'upload', redoOf: gradeTaskId }))
@@ -894,6 +967,7 @@ export function useFlow() {
 
   /** 刷新/直达链接时按 task_id 复原批改页（BUG-17） */
   const hydrateFromTask = useCallback(async (taskId: string) => {
+    runSeqRef.current += 1
     patch({ phase: 'grading', stageText: '正在加载批改结果', error: null })
     try {
       const [rec, detail] = await Promise.all([api.record(taskId), api.ledgerDetail(taskId)])
@@ -938,6 +1012,7 @@ export function useFlow() {
   }, [patch])
 
   const reset = useCallback(() => {
+    runSeqRef.current += 1
     if (preparedRef.current) URL.revokeObjectURL(preparedRef.current.url)
     preparedRef.current = null
     setState((s) => ({ ...EMPTY, meta: s.meta, phase: 'upload', toast: null }))
@@ -985,7 +1060,8 @@ export function useFlow() {
     pickFile,
     pickSample,
     setExamFlag,
-    startRecognize,
+    retryPipeline,
+    replacePendingCrop,
     updateText,
     updateLatex,
     moveStep,
