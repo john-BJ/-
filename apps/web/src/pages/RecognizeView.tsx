@@ -46,11 +46,11 @@ export function RecognizeView({ flow }: { flow: FlowApi }) {
   else if (succeeded) percent = 95
   else percent = Math.min(95, 26 + Math.round(taskProgress * 0.66))
 
-  const title = !uploaded ? '正在上传并优化照片' : succeeded ? '正在整理确认页' : '正在识别题目与手写步骤'
+  const title = !uploaded ? '正在上传原图' : succeeded ? '正在整理确认页' : '正在识别题目与手写步骤'
   const statusLine = uploading
-    ? `正在上传并优化照片${state.uploadPct ? ` · ${Math.round(state.uploadPct)}%` : ''}`
+    ? `正在上传原图${state.uploadPct ? ` · ${Math.round(state.uploadPct)}%` : ''}`
     : !uploaded
-      ? '正在上传并优化照片'
+      ? '正在上传原图'
       : !task
         ? '照片已上传，正在等待服务端识别…'
         : state.stageText || '正在识别题干与公式'
@@ -103,8 +103,8 @@ export function RecognizeView({ flow }: { flow: FlowApi }) {
           <div className="stage-list">
             <div className={`stage-item${uploaded ? ' done' : ' active'}`}>
               <span className="tick">{uploaded ? <CheckIcon size={15} /> : '·'}</span>
-              <span style={{ flex: 1 }}>上传并优化照片</span>
-              <span className="hint">校正方向、裁掉框外内容、压到合适尺寸</span>
+              <span style={{ flex: 1 }}>上传原图</span>
+              <span className="hint">完整上传所见照片，不裁剪、不压缩</span>
             </div>
             {STAGES.map((s, i) => {
               const prevAt = i > 0 ? STAGES[i - 1].at : 0

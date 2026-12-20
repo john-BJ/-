@@ -253,15 +253,18 @@ async function main() {
     `${nearRes.status} / ${Math.round(padded.length / 1024)}KB -> ${nearRes.data?.bytes ?? '-'}B`,
   )
 
-  // 正常上传：MIME 固定 JPEG + 签名地址
+  // 正常上传：原图直传（保留原始格式，不再统一转码/裁剪）+ 签名地址
   const up1 = await upload('s1-exp-compare.png', 's1')
-  check('BUG-08', '上传返回 image/jpeg', up1.data?.mime === 'image/jpeg', up1.data?.mime)
+  check('V0.9.2', '上传原样保留 image/png', up1.data?.mime === 'image/png', up1.data?.mime)
   check('BUG-19', '样本绑定经哈希校验', up1.data?.sample_bound === true || up1.data?.dedup_hit === true)
 
   const sign = await j(`/images/${up1.data.image_id}/sign`)
   const imgRes = await fetch(`${BASE}${sign.data.url}`)
   check('BUG-09', '签名图片地址可访问', imgRes.status === 200, String(imgRes.status))
-  check('BUG-08', '回显 Content-Type 为 image/jpeg', imgRes.headers.get('content-type') === 'image/jpeg')
+  check('V0.9.2', '回显 Content-Type 与原图一致（image/png）', imgRes.headers.get('content-type') === 'image/png')
+  const servedBuf = Buffer.from(await imgRes.arrayBuffer())
+  const s1Buf = await fs.readFile('apps/server/public/samples/s1-exp-compare.png')
+  check('V0.9.2', '落盘字节与上传原图一致（未裁剪/未压缩）', servedBuf.equals(s1Buf))
   check('BUG-08', '带 nosniff', imgRes.headers.get('x-content-type-options') === 'nosniff')
 
   const tampered = sign.data.url.replace(/sig=[^&]+/, 'sig=deadbeef')

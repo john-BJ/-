@@ -68,26 +68,9 @@ async function main() {
   const inputs = await page.$$('input[type=file]')
   check('存在两个文件输入（拍照 + 相册）', inputs.length === 2, `实际 ${inputs.length}`)
   await inputs[1].uploadFile(path.join(OUT, 'desktop-0-login.png'))
-  // V0.8.9：选图先进入框选页（智能框选 + 照片检查），确认后自动上传识别
-  await page.waitForSelector('.crop-wrap', { timeout: 20000 })
-  await page.waitForFunction(
-    () => {
-      const b = Array.from(document.querySelectorAll('button')).find((x) =>
-        (x.textContent ?? '').includes('识别这道题'),
-      )
-      return b && !b.hasAttribute('disabled')
-    },
-    { timeout: 20000 },
-  )
-  check('选图进入框选页（含照片检查）', (await page.$('.photo-quality')) !== null)
-
-  await page.evaluate(() => {
-    const b = Array.from(document.querySelectorAll('button')).find((x) =>
-      (x.textContent ?? '').includes('识别这道题'),
-    )
-    ;(b as HTMLButtonElement).click()
-  })
+  // V0.9.2：选图后原图直传并识别，不再进入裁剪/框选页
   await page.waitForSelector('.banner-err', { timeout: 30000 })
+  check('选图直接进入上传识别（无裁剪页）', (await page.$('.crop-wrap')) === null)
   const text = await page.evaluate(() => document.querySelector('.banner-err')?.textContent ?? '')
   check('演示模式上传非样本图片 → 明确报错', text.includes('未绑定样本') || text.includes('识别失败'), text.slice(0, 60))
   check('失败后保留照片恢复卡，可一键重试', (await page.$('.recover-card')) !== null)

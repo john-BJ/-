@@ -235,7 +235,7 @@ export const api = {
   async upload(
     file: Blob,
     filename: string,
-    opts: { sampleId?: string | null; phash: string; isExam: boolean; cropped?: boolean },
+    opts: { sampleId?: string | null; phash: string; isExam: boolean },
     onProgress?: (pct: number) => void,
   ): Promise<any> {
     const send = (): Promise<any> =>
@@ -245,7 +245,6 @@ export const api = {
         if (opts.sampleId) form.append('sample_id', opts.sampleId)
         form.append('phash', opts.phash)
         form.append('is_exam_question', String(opts.isExam))
-        if (opts.cropped) form.append('cropped', 'true')
         form.append('file', file, filename)
 
         const xhr = new XMLHttpRequest()

@@ -2,6 +2,42 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.2] - 2026-12-20
+
+基线 `0.9.1`（`cc1d2ae`）。移除拍照后的裁剪/压缩流程，改为原图直传；经真实 OCR 接口基准测试达标，保留 OCR 通道。
+
+### 修改内容
+
+- 删除 `apps/web/src/components/CropStep.tsx`、`apps/server/src/lib/normalize.ts`、`tests/unit/photo-quality.test.ts`。
+- `apps/web/src/lib/image.ts`：精简为 `prepareRawImage()`（仅读取尺寸与 8×8 感知哈希，直接返回原始 `File`，不裁剪、不旋转、不增强、不压缩）；删除 `prepareImage/detectContentRect/cropToPrepared/analyzePhoto/classifyPhotoMetrics/enhanceCanvas` 等裁剪与质检函数。
+- `apps/web/src/store/useFlow.ts`：移除 `pendingCrop/applyCrop/cancelCrop/replacePendingCrop`；`pickFile` 校验 12MB 上限后直接 `prepareRawImage → runPipeline` 上传并识别；`runPipeline` 移除 `cropped` 参数与裁剪状态。
+- `apps/web/src/pages/UploadView.tsx` / `RecognizeView.tsx` / `FeynmanView.tsx`：移除框选页入口与相关文案，上传阶段文案改为「上传原图 / 不裁剪不压缩」；费曼复做照片同样原图直传。
+- `apps/web/src/lib/api.ts` / `apps/server/src/routes/flow.ts`：删除 `cropped` 上传参数；`/api/uploads` 仅用 sharp 校验可解码并读取宽高，**直接保存上传原始字节**与原始 MIME（JPG/PNG/WebP），不再裁剪背景、缩放或重编码；响应移除 `cropped / auto_trimmed / normalize_ms`；`/api/images/:id` 按记录 MIME 返回。
+- `scripts/qa-errors.ts` / `scripts/qa-fixes.ts`：错误态断言改为「选图直接上传识别、无裁剪页」；新增原图落盘字节与上传一致、MIME 保持的断言。
+
+### OCR 接口端到端测试（未触发下线条件，保留 OCR）
+
+真实 `GLM-5.3-Flash` OCR 通道（`call('ocr')`，含空白检测与输出解析）在 4 张正常题目样本图上实测：
+
+| 样本 | 耗时 | 公式数 / LaTeX 可解析 | 错误 |
+|---|---|---|---|
+| s1-exp-compare.png | 4568 ms | 6 / 6 | 无 |
+| s2-exp-equation.png | 7710 ms | 8 / 8 | 无 |
+| s3-exp-anchor.png | 3241 ms | 6 / 6 | 无 |
+| s5-log-eval.png | 4818 ms | 4 / 4 | 无 |
+
+结论：4/4 次均 <10 秒（3.24–7.71s），LaTeX 可解析 24/24，题干信息与样本一致，满足验收标准，因此**不删除** OCR 模型接口及相关调用、配置、依赖和错误处理，识别继续走「OCR + 视觉」双通道。
+
+### 验证
+
+- `pnpm run test:unit` **112/112**（移除 6 条照片质检旧测）；server typecheck、web `tsc --noEmit`、`pnpm run build`（标题注入 `V0.9.2`）、`check:secrets` 通过。
+- 隔离 mock 实例：`test:fixes` **42/42**（含原图字节一致校验）；`test:full` 8 样本闭合；`test:ui` 桌面 + 手机全流程无横向溢出与报错；`test:errors` 4/4。
+
+### 使用影响
+
+- 用户选图后不再进入裁剪/旋转/照片质检页，直接上传原图并识别；无需迁移旧数据。
+- 原图上传上限 12MB；服务端按原始格式保存，存储占用按原图大小计；如需更高识别成功率，可在 `.env` 调整 `OCR_TIMEOUT_SEC` / `VISION_TIMEOUT_SEC`。
+
 ## [0.9.1] - 2026-12-20
 
 基线 `0.9.0`（`a5e2539`）。修复模型超时/中止仅显示英文 `This operation was aborted` 与旧版外壳缓存问题；无判题口径或数据结构变更。

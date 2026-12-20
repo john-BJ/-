@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { api, ApiError, pollTask } from '../lib/api'
-import { MAX_UPLOAD_BYTES } from '../lib/image'
-import { prepareImage, type PreparedImage } from '../lib/image'
+import { MAX_UPLOAD_BYTES, prepareRawImage, type PreparedImage } from '../lib/image'
 import type {
   BBox,
   ConfirmedSolution,
@@ -145,7 +144,6 @@ const EMPTY: FlowState = {
   stageText: '',
   redoOf: null,
   reviewResult: null,
-  pendingCrop: null,
   stemDraft: '',
   prefetch: null,
   knowledgeTags: null,
@@ -178,8 +176,6 @@ export interface FlowState {
   error: FlowError | null
   edits: EditLog[]
   stageText: string
-  /** 已选好但还没框选的原图；为空表示无待处理文件 */
-  pendingCrop: { file: File; isExam: boolean } | null
   /** 复做模式：不为空时，确认后提交到 ⑤ 的分步判题，而不是再次首次批改 */
   redoOf: string | null
   reviewResult: any | null
@@ -247,43 +243,14 @@ export function useFlow() {
       patch({
         error: {
           title: '原图超过 12MB',
-          detail: '请压缩或重新拍摄后再上传',
-          hint: '手机可在相册里裁切，或直接使用页内取景',
+          detail: '请换一张不超过 12MB 的原图后再上传',
+          hint: '可重新拍摄或从相册选择其它原图；上传过程不裁剪、不压缩',
         },
       })
       return true
     },
     [patch],
   )
-
-  const pickFile = useCallback(
-    async (file: File, isExam: boolean) => {
-      patch({ error: null })
-      // 原图就超过 12MB 时直接提示，不发起请求（BUG-07）
-      if (rejectTooLarge(file)) return
-      // 先进入框选步骤：用户确认范围并摆正后才上传（见 applyCrop）
-      patch({ pendingCrop: { file, isExam }, error: null, uploadMeta: null, prepared: null, uploadPct: 0, uploading: false })
-    },
-    [patch, rejectTooLarge],
-  )
-
-  /** 框选页内「重拍 / 换一张」：直接替换当前原图，不退回首页 */
-  const replacePendingCrop = useCallback(
-    (file: File, isExam: boolean) => {
-      patch({ error: null })
-      if (rejectTooLarge(file)) return
-      if (preparedRef.current) {
-        URL.revokeObjectURL(preparedRef.current.url)
-        preparedRef.current = null
-      }
-      patch({ pendingCrop: { file, isExam }, error: null, uploadMeta: null, prepared: null, uploadPct: 0, uploading: false })
-    },
-    [patch, rejectTooLarge],
-  )
-
-  const cancelCrop = useCallback(() => {
-    patch({ pendingCrop: null, prepared: null, error: null })
-  }, [patch])
 
   /** 失败回到首页恢复卡：prepared 保留可重试，uploadMeta 有值则不重复上传 */
   const failToRecovery = useCallback(
@@ -424,22 +391,21 @@ export function useFlow() {
   )
 
   /**
-   * 统一流水线（一次确认，自动上传并识别）：
-   * 框选点「识别这道题」/ 点样本 → 进度页连续完成 上传→识别→进入确认页，不再停在识别前预览卡。
+   * 统一流水线（选图即上传原图并识别）：
+   * 点样本 / 选图 → 进度页连续完成 上传原图→识别→进入确认页，不做任何裁剪或压缩。
    */
   const runPipeline = useCallback(
-    async (prepared: PreparedImage, opts: { sampleId: string | null; isExam: boolean; cropped: boolean }) => {
+    async (prepared: PreparedImage, opts: { sampleId: string | null; isExam: boolean }) => {
       const seq = ++runSeqRef.current
       const alive = () => runSeqRef.current === seq
       if (preparedRef.current && preparedRef.current.url && preparedRef.current.url !== prepared.url) {
         URL.revokeObjectURL(preparedRef.current.url)
       }
       preparedRef.current = prepared
-      const { sampleId, isExam, cropped } = opts
+      const { sampleId, isExam } = opts
       patch({
         phase: 'recognizing',
         prepared,
-        pendingCrop: null,
         sampleId,
         isExam,
         uploading: true,
@@ -447,13 +413,13 @@ export function useFlow() {
         uploadMeta: null,
         task: null,
         error: null,
-        stageText: '正在上传并优化照片',
+        stageText: '正在上传原图',
       })
       try {
         const meta = (await api.upload(
           prepared.blob,
           prepared.name,
-          { sampleId, phash: prepared.phash, isExam, cropped },
+          { sampleId, phash: prepared.phash, isExam },
           (pct) => {
             if (alive()) patch({ uploadPct: pct })
           },
@@ -487,17 +453,31 @@ export function useFlow() {
     await runPipeline(state.prepared, {
       sampleId: state.sampleId,
       isExam: state.isExam,
-      cropped: state.sampleId ? false : true,
     })
   }, [runPipeline, runRecognize, state.isExam, state.prepared, state.sampleId, state.uploadMeta])
 
-  /** 框选完成 → 裁切/旋转 → 自动上传 + 识别 */
-  const applyCrop = useCallback(
-    async (prepared: PreparedImage) => {
-      const isExam = state.pendingCrop?.isExam ?? state.isExam
-      await runPipeline(prepared, { sampleId: null, isExam, cropped: true })
+  /** 选图即上传原图并识别：不裁剪、不旋转、不压缩，保留完整题面 */
+  const pickFile = useCallback(
+    async (file: File, isExam: boolean) => {
+      patch({ error: null })
+      // 原图就超过 12MB 时直接提示，不发起请求（BUG-07）
+      if (rejectTooLarge(file)) return
+      try {
+        const prepared = await prepareRawImage(file)
+        await runPipeline(prepared, { sampleId: null, isExam })
+      } catch (e) {
+        patch({
+          phase: 'upload',
+          uploading: false,
+          error: {
+            title: '照片读取失败',
+            detail: e instanceof Error ? e.message : '无法读取该图片',
+            hint: '请换一张 JPG / PNG / WebP 原图后重试',
+          },
+        })
+      }
     },
-    [runPipeline, state.isExam, state.pendingCrop],
+    [patch, rejectTooLarge, runPipeline],
   )
 
   const pickSample = useCallback(
@@ -513,10 +493,6 @@ export function useFlow() {
           blob,
           name: `${sampleId}.png`,
           url: URL.createObjectURL(blob),
-          width: 0,
-          height: 0,
-          sharpness: 0,
-          originalBytes: blob.size,
           // 仅用于去重提示，不参与服务端样本绑定（绑定向来以 sha256 为准）
           phash: Array.from(sampleId)
             .map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'))
@@ -524,7 +500,7 @@ export function useFlow() {
             .slice(0, 16)
             .padEnd(16, '0'),
         }
-        await runPipeline(prepared, { sampleId, isExam, cropped: false })
+        await runPipeline(prepared, { sampleId, isExam })
       } catch (e) {
         patch({
           phase: 'upload',
@@ -1061,7 +1037,6 @@ export function useFlow() {
     pickSample,
     setExamFlag,
     retryPipeline,
-    replacePendingCrop,
     updateText,
     updateLatex,
     moveStep,
@@ -1085,8 +1060,6 @@ export function useFlow() {
     clearError,
     startRedo,
     hydrateFromTask,
-    applyCrop,
-    cancelCrop,
   }
 }
 

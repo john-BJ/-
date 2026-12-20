@@ -14,7 +14,6 @@ import type { ImageRec, RecognitionRec } from '../store/db'
 import { call, type CallTrace, type OcrOutput, type VisionOutput } from '../gateway'
 import { logger } from '../lib/logger'
 import { modelQuota } from '../lib/rate-limit'
-import { normalizeForVision } from '../lib/normalize'
 import { applyDiffToSteps, avgConf, buildDiff } from '../merge/diff'
 import { publicTask, startTask } from '../tasks'
 import { locateQuestion } from '../locate/service'
@@ -137,30 +136,27 @@ export default async function flowRoutes(app: FastifyInstance) {
       }
     }
 
-    // 统一用 sharp 解码并重编码为 JPEG：既校验内容真是图片，也抹掉 EXIF 与潜在载荷（BUG-08）
-    // 再走一次确定性预处理：裁背景 + 居中 + 补白边（不猜角度，角度由拍摄页框选/旋转决定）
-    let jpeg: Buffer
-    let outW = 0
-    let outH = 0
-    let autoTrimmed = false
-    let normalizeMs = 0
+    // 原图落库：不裁剪背景、不缩放、不重编码，保留用户上传的完整图片（V0.9.2）
+    // 仍用 sharp 校验内容确实是可解码图片（拒绝伪装文件），并读取原始宽高
+    let meta: { width?: number; height?: number; orientation?: number }
     try {
-      const meta = await sharp(buf, { failOn: 'error' }).rotate().metadata()
+      meta = await sharp(buf, { failOn: 'error' }).metadata()
       if (!meta.width || !meta.height) throw new Error('no dimensions')
-      const norm = await normalizeForVision(buf, { maxLongEdge: 1600, quality: 88 })
-      jpeg = norm.buffer
-      outW = norm.width
-      outH = norm.height
-      autoTrimmed = norm.trimmed
-      normalizeMs = norm.ms
     } catch {
       throw err.badRequest('文件内容不是有效图片', 'BAD_IMAGE')
     }
+    // 按 EXIF 方向给出展示宽高（文件字节保持原样，浏览器会自动按 EXIF 摆正）
+    const orientation = meta.orientation ?? 1
+    const swapped = orientation >= 5 && orientation <= 8
+    const outW = swapped ? meta.height! : meta.width!
+    const outH = swapped ? meta.width! : meta.height!
+    const mime = file.mimetype
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'
 
     const image_id = newId('img')
-    const filename = `${image_id}.jpg`
+    const filename = `${image_id}.${ext}`
     fs.mkdirSync(UPLOAD_DIR, { recursive: true })
-    fs.writeFileSync(path.join(UPLOAD_DIR, filename), jpeg)
+    fs.writeFileSync(path.join(UPLOAD_DIR, filename), buf)
 
     const rec: ImageRec = {
       image_id,
@@ -169,10 +165,10 @@ export default async function flowRoutes(app: FastifyInstance) {
       uri: `/api/images/${image_id}`,
       width: outW,
       height: outH,
-      bytes: jpeg.length,
+      bytes: buf.length,
       sha256,
       phash,
-      mime: 'image/jpeg',
+      mime,
       sample_id: sampleId,
       is_exam_question: isExam,
       created_at: nowIso(),
@@ -187,14 +183,11 @@ export default async function flowRoutes(app: FastifyInstance) {
       bytes: rec.bytes,
       sha256,
       phash,
-      mime: rec.mime,
+      mime,
       dedup_hit: false,
       duplicate_of: null,
       sample_id: sampleId,
       sample_bound: Boolean(sampleId),
-      cropped: String(fields.cropped?.value ?? '') === 'true',
-      auto_trimmed: autoTrimmed,
-      normalize_ms: normalizeMs,
     }
   })
 
@@ -222,7 +215,7 @@ export default async function flowRoutes(app: FastifyInstance) {
     const full = path.join(UPLOAD_DIR, img.file)
     if (!fs.existsSync(full)) throw err.notFound('图片文件')
     reply
-      .type('image/jpeg')
+      .type(img.mime || 'image/jpeg')
       .header('cache-control', 'private, max-age=300')
       .header('X-Content-Type-Options', 'nosniff')
     return reply.send(fs.createReadStream(full))
@@ -348,7 +341,7 @@ export default async function flowRoutes(app: FastifyInstance) {
       }
       if (ocr.fallback === 'unavailable') warnings.push('印刷体通道不可用，本次没有识别题干：请对照原图人工补录，或稍后重试')
       if (ocr.fallback === 'blank') warnings.push('图片近乎空白，未做印刷体识别：请重新拍摄，让题目占满画面')
-      if (ocr.layout_source === 'none') warnings.push('印刷体通道未返回版面坐标，框选与双通道互校已降级为仅手写通道')
+      if (ocr.layout_source === 'none') warnings.push('印刷体通道未返回版面坐标，双通道互校已降级为仅手写通道')
       if (ocr.conf_source === 'none') warnings.push('印刷体通道未返回逐块置信度，印刷体置信度仅为占位值，不代表真实置信度')
       if (!img.sample_id && trace[0]?.model.startsWith('mock')) {
         warnings.push('该图片未绑定演示样本，当前演示模式下无法产生识别结果')

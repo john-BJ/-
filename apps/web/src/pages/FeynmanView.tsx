@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
-import { MAX_UPLOAD_BYTES, prepareImage } from '../lib/image'
+import { MAX_UPLOAD_BYTES, prepareRawImage } from '../lib/image'
 import { Badge, Banner, PanelHead, Spinner } from '../components/ui'
 import { Modal } from '../components/Modal'
 import { RichText } from '../components/Tex'
@@ -106,13 +106,13 @@ export function FeynmanView({ gradeTaskId, onBack }: { gradeTaskId: string; onBa
     if (photoBusy) return
     setPhotoError(null)
     if (file.size > MAX_UPLOAD_BYTES) {
-      setPhotoError('照片超过 12MB，请压缩或重拍后再上传')
+      setPhotoError('照片超过 12MB，请换一张更小的原图后再上传')
       return
     }
     setPhotoBusy(true)
     let objectUrl: string | null = null
     try {
-      const prepared = await prepareImage(file)
+      const prepared = await prepareRawImage(file)
       objectUrl = prepared.url
       const meta = await api.upload(prepared.blob, prepared.name, {
         sampleId: null,
