@@ -52,6 +52,7 @@ export default async function recordRoutes(app: FastifyInstance) {
     const note = repo.getNote(task_id)
     return {
       ...g.result,
+      wrong_steps: g.wrong_steps ?? [],
       student_free_note: note?.note ?? '',
       created_at: g.created_at,
       confirm_id: g.confirm_id,

@@ -1,4 +1,5 @@
 import type { FlowApi } from '../store/useFlow'
+import { AiSolutionSteps } from '../components/AiSolutionSteps'
 import { Badge, Banner, PanelHead } from '../components/ui'
 
 const VERDICT: Record<string, { text: string; tone: 'ok' | 'warn' | 'err' | 'neutral' }> = {
@@ -12,11 +13,14 @@ const VERDICT: Record<string, { text: string; tone: 'ok' | 'warn' | 'err' | 'neu
 export function ReviewResultView({ flow, onBack }: { flow: FlowApi; onBack: () => void }) {
   const r = flow.state.reviewResult ?? {}
   const list = r.node_judgement ?? []
+  // 复做/复习进入时保留上一轮错步标记：红底继续显示，作为对照提示（只读）
+  const baseline = flow.state.redoBaseline
+  const prevWrong = baseline?.wrongSteps?.length ? baseline.wrongSteps : flow.state.wrongSteps ?? []
 
   return (
     <div className="panel">
       <PanelHead
-        eyebrow="Review Result"
+        eyebrow="复做结果"
         title="复做判题结果"
         sub={r.passed ? '本次全对，进入下一档间隔' : '本次有错，复习间隔重置回第 1 天'}
       />
@@ -47,6 +51,22 @@ export function ReviewResultView({ flow, onBack }: { flow: FlowApi; onBack: () =
           )
         })}
       </div>
+
+      {baseline && prevWrong.length > 0 && (
+        <section className="panel" style={{ marginTop: 12 }}>
+          <PanelHead
+            eyebrow="对照提示"
+            title="上一轮标记的错误步骤"
+            sub="红底为你在批改页标记「这步我错了」的步骤，仅作对照，不影响本次判分"
+          />
+          <AiSolutionSteps
+            steps={baseline.skeleton}
+            method={baseline.method}
+            wrongSteps={prevWrong}
+            readOnly
+          />
+        </section>
+      )}
 
       <div className="row" style={{ marginTop: 16 }}>
         <button className="btn btn-primary" onClick={onBack}>

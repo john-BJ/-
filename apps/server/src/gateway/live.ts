@@ -1,7 +1,8 @@
 import sharp from 'sharp'
 import { env } from '../env'
 import { ApiError } from '../lib/errors'
-import { ERROR_LABELS } from '../types'
+import { ERROR_LABELS, SOLUTION_STAGES } from '../types'
+import { normalizeStage, normalizeSummary } from '../modules/steps/normalize'
 import { OCR_SYSTEM_PROMPT, isDegenerateOcrText, normalizeModelText, textToOcrOutput } from '../modules/ocr-text'
 import type { ErrorLabel, OcrBlock, OcrFormula, QuestionType, RemovedMark, SolutionNode, SubQuestion, VisionStep } from '../types'
 import type { OcrOutput, VisionOutput } from './mock'
@@ -375,83 +376,66 @@ export async function liveVision(input: {
   return parseVisionOutput(content)
 }
 
-export async function liveReason(input: {
-  stemText: string
-  timeoutMs: number
-  evidence?: string
-  retryNote?: string
-}): Promise<{
-  solution: { method: string; nodes: SolutionNode[]; answer: string }
+/** 模型解题输出（含 total_steps / stage / summary）；校验不合格抛 502 MODEL_BAD_OUTPUT */
+export interface ReasonOutput {
+  solution: { method: string; nodes: SolutionNode[]; answer: string; total_steps: number }
   derivation: { text: string; latex: string | null }[]
   knowledge_points: string[]
   confidence: number | null
   basis: string
-}> {
-  const evidence = String(input.evidence ?? '').trim()
-  const retry = String(input.retryNote ?? '').trim()
-  const content = await postChat(
-    env.siliconflow.baseUrl,
-    env.siliconflow.keyDeepseek,
-    {
-      model: env.siliconflow.modelDeepseek,
-      temperature: 0.2,
-      messages: [
-        {
-          role: 'system',
-          content:
-            '你是高中数学解题助手。只根据题目已知条件作答；证据不足时把 confidence 设为 0.3 并在 basis 说明缺什么，禁止编造条件。' +
-            (evidence ? '\n用户会给出联网检索材料：只把它当作线索，必须自己验算，材料与题目冲突时以题目为准。' : '') +
-            (retry ? '\n这是修订轮：上一次的结论与推导不自洽，请重新审题、逐步核对。' : '') +
-            JSON_ONLY,
-        },
-        {
-          role: 'user',
-          content:
-            `题目：${input.stemText}\n` +
-            (evidence ? `\n联网检索材料（可能不准确，仅供线索）：\n${evidence}\n` : '') +
-            (retry ? `\n修订要求：${retry}\n` : '') +
-            '\n按此 schema 输出：{"method":"","answer":"LaTeX","knowledge_points":[""],"nodes":[{"node_id":"n1","goal":"",' +
-            '"formula":"LaTeX","depends_on":[],"common_errors":["概念误用"],"pass_criteria":"",' +
-            '"misconceptions":[{"id":"m1","claim":""}],"mutation_candidates":[{"op":"","from":"","to":""}]}],' +
-            '"derivation":[{"text":"","latex":""}],"confidence":0.8,"basis":""}。' +
-            'nodes 3-7 个；pass_criteria 写"写对什么算过这一步"（可为空字符串）；' +
-            'misconceptions 给 1-2 条本题常见错法；mutation_candidates 给 1 条可替换的条件；' +
-            'common_errors 只能取：' +
-            ERROR_LABELS.join('、') +
-            '。',
-        },
-      ],
-    },
-    input.timeoutMs,
-  )
+}
 
+export function parseReasonOutput(content: string): ReasonOutput {
   const raw = parseJsonObject(content)
-  if (!Array.isArray(raw?.nodes) || raw.nodes.length < 1) {
+  const rawNodes = Array.isArray(raw?.nodes) ? raw.nodes : null
+  if (!rawNodes || rawNodes.length < 1) {
     throw new ApiError(502, 'MODEL_BAD_OUTPUT', '解题输出缺少 nodes')
   }
+  if (rawNodes.length > 12) {
+    throw new ApiError(502, 'MODEL_BAD_OUTPUT', '解题输出 nodes 过多（最多 12 个）')
+  }
+  const totalRaw = raw?.total_steps
+  const totalSteps =
+    typeof totalRaw === 'number' ? totalRaw : totalRaw == null || totalRaw === '' ? NaN : Number(totalRaw)
+  if (totalRaw === undefined || totalRaw === null || totalRaw === '' || !Number.isInteger(totalSteps)) {
+    throw new ApiError(502, 'MODEL_BAD_OUTPUT', '解题输出缺少整数 total_steps')
+  }
+  if (totalSteps !== rawNodes.length) {
+    throw new ApiError(
+      502,
+      'MODEL_BAD_OUTPUT',
+      `total_steps（${totalSteps}）与 nodes 长度（${rawNodes.length}）不一致`,
+    )
+  }
 
-  const nodes: SolutionNode[] = raw.nodes.slice(0, 7).map((n: any, i: number) => ({
-    node_id: String(n?.node_id ?? `n${i + 1}`),
-    goal: String(n?.goal ?? ''),
-    formula: String(n?.formula ?? ''),
-    depends_on: Array.isArray(n?.depends_on) ? n.depends_on.map(String) : [],
-    common_errors: Array.isArray(n?.common_errors)
-      ? n.common_errors.filter((x: string) => (ERROR_LABELS as string[]).includes(x)).slice(0, 2)
-      : [],
-    pass_criteria: typeof n?.pass_criteria === 'string' && n.pass_criteria.trim() ? n.pass_criteria.trim() : undefined,
-    misconceptions: Array.isArray(n?.misconceptions)
-      ? n.misconceptions
-          .map((m: any, j: number) => ({ id: String(m?.id ?? `m${j + 1}`), claim: String(m?.claim ?? '') }))
-          .filter((m: { claim: string }) => m.claim)
-          .slice(0, 2)
-      : undefined,
-    mutation_candidates: Array.isArray(n?.mutation_candidates)
-      ? n.mutation_candidates
-          .map((m: any) => ({ op: String(m?.op ?? ''), from: String(m?.from ?? ''), to: String(m?.to ?? '') }))
-          .filter((m: { from: string; to: string }) => m.from && m.to)
-          .slice(0, 1)
-      : undefined,
-  }))
+  const nodes: SolutionNode[] = rawNodes.map((n: any, i: number) => {
+    const out: SolutionNode = {
+      node_id: String(n?.node_id ?? `n${i + 1}`),
+      goal: String(n?.goal ?? ''),
+      formula: String(n?.formula ?? ''),
+      depends_on: Array.isArray(n?.depends_on) ? n.depends_on.map(String) : [],
+      common_errors: Array.isArray(n?.common_errors)
+        ? n.common_errors.filter((x: string) => (ERROR_LABELS as string[]).includes(x)).slice(0, 2)
+        : [],
+      pass_criteria: typeof n?.pass_criteria === 'string' && n.pass_criteria.trim() ? n.pass_criteria.trim() : undefined,
+      misconceptions: Array.isArray(n?.misconceptions)
+        ? n.misconceptions
+            .map((m: any, j: number) => ({ id: String(m?.id ?? `m${j + 1}`), claim: String(m?.claim ?? '') }))
+            .filter((m: { claim: string }) => m.claim)
+            .slice(0, 2)
+        : undefined,
+      mutation_candidates: Array.isArray(n?.mutation_candidates)
+        ? n.mutation_candidates
+            .map((m: any) => ({ op: String(m?.op ?? ''), from: String(m?.from ?? ''), to: String(m?.to ?? '') }))
+            .filter((m: { from: string; to: string }) => m.from && m.to)
+            .slice(0, 1)
+        : undefined,
+      stage: normalizeStage(n?.stage),
+      summary: normalizeSummary(n?.summary),
+    }
+    if (!out.summary) delete out.summary
+    return out
+  })
   nodes.forEach((n) => {
     if (!n.common_errors.length) n.common_errors = ['跳步'] as ErrorLabel[]
   })
@@ -461,6 +445,7 @@ export async function liveReason(input: {
       method: String(raw?.method ?? '模型独立解答'),
       nodes,
       answer: String(raw?.answer ?? ''),
+      total_steps: totalSteps,
     },
     derivation: Array.isArray(raw?.derivation)
       ? raw.derivation.map((d: any) => ({
@@ -476,6 +461,79 @@ export async function liveReason(input: {
   }
 }
 
+export async function liveReason(input: {
+  stemText: string
+  timeoutMs: number
+  evidence?: string
+  retryNote?: string
+}): Promise<ReasonOutput> {
+  const evidence = String(input.evidence ?? '').trim()
+  const baseRetry = String(input.retryNote ?? '').trim()
+  let retry = baseRetry
+  let lastErr: unknown
+
+  // 缺 total_steps 或与 nodes 长度不一致：按 MODEL_BAD_OUTPUT 拒绝并重试一次
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const content = await postChat(
+      env.siliconflow.baseUrl,
+      env.siliconflow.keyDeepseek,
+      {
+        model: env.siliconflow.modelDeepseek,
+        temperature: 0.2,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是高中数学解题助手。只根据题目已知条件作答；证据不足时把 confidence 设为 0.3 并在 basis 说明缺什么，禁止编造条件。' +
+              '输出必须先声明整数 total_steps（总步数），且 nodes 数组长度必须严格等于 total_steps。' +
+              '每个节点给出 stage（只能取：' +
+              SOLUTION_STAGES.join('/') +
+              '）和 summary（一句白话概括，不超过 30 字）。' +
+              (evidence ? '\n用户会给出联网检索材料：只把它当作线索，必须自己验算，材料与题目冲突时以题目为准。' : '') +
+              (retry ? '\n这是修订轮：上一次的结论与推导不自洽或输出结构不合格，请重新审题、逐步核对。' : '') +
+              JSON_ONLY,
+          },
+          {
+            role: 'user',
+            content:
+              `题目：${input.stemText}\n` +
+              (evidence ? `\n联网检索材料（可能不准确，仅供线索）：\n${evidence}\n` : '') +
+              (retry ? `\n修订要求：${retry}\n` : '') +
+              '\n按此 schema 输出：{"total_steps":3,"method":"","answer":"LaTeX","knowledge_points":[""],"nodes":[{"node_id":"n1","goal":"",' +
+              '"summary":"一句白话概括（≤30字）","stage":"审题","formula":"LaTeX","depends_on":[],"common_errors":["概念误用"],"pass_criteria":"",' +
+              '"misconceptions":[{"id":"m1","claim":""}],"mutation_candidates":[{"op":"","from":"","to":""}]}],' +
+              '"derivation":[{"text":"","latex":""}],"confidence":0.8,"basis":""}。' +
+              'nodes 3-7 个，且 nodes 长度必须等于 total_steps；stage 只能取：' +
+              SOLUTION_STAGES.join('、') +
+              '；summary 是不超过 30 字的白话概括；pass_criteria 写"写对什么算过这一步"（可为空字符串）；' +
+              'misconceptions 给 1-2 条本题常见错法；mutation_candidates 给 1 条可替换的条件；' +
+              'common_errors 只能取：' +
+              ERROR_LABELS.join('、') +
+              '。',
+          },
+        ],
+      },
+      input.timeoutMs,
+    )
+    try {
+      return parseReasonOutput(content)
+    } catch (e) {
+      if (attempt === 0 && e instanceof ApiError && e.code === 'MODEL_BAD_OUTPUT') {
+        lastErr = e
+        retry = [
+          baseRetry,
+          `上一次输出不合格（${e.message}）。请重新按 schema 输出：先声明整数 total_steps，nodes 长度必须严格等于 total_steps，并为每一步给出 stage 与 summary。`,
+        ]
+          .filter(Boolean)
+          .join('\n')
+        continue
+      }
+      throw e
+    }
+  }
+  throw lastErr instanceof ApiError ? lastErr : new ApiError(502, 'MODEL_BAD_OUTPUT', '模型解题输出不合格')
+}
+
 /**
  * 费曼追问生成（下一迭代 C1）：首次批改时生成，存入 feynman_probes，默认不对用户展示原文。
  * 只接收结构化上下文，不传图片、不传账号信息。
@@ -484,15 +542,23 @@ export async function liveFeynmanProbe(input: {
   payload: string
   timeoutMs: number
 }): Promise<{
-  probes: { probe_text: string; target_error: string; key_idea: string; difficulty: number; probe_type: string }[]
+  probes: { probe_text: string; target_error: string; key_idea: string; difficulty: number; probe_type: string; target_step?: number }[]
 }> {
   // T2：识别期「题目级」探针（不依赖具体错因，按知识点预设最易错的 2–3 个点）
   let topicMode = false
+  let wrongStepsCount = 0
   try {
-    topicMode = JSON.parse(input.payload)?.probe_kind === 'topic'
+    const parsed = JSON.parse(input.payload)
+    topicMode = parsed?.probe_kind === 'topic'
+    wrongStepsCount = Array.isArray(parsed?.wrong_steps) ? parsed.wrong_steps.length : 0
   } catch {
     topicMode = false
   }
+  const wrongHint =
+    wrongStepsCount > 0
+      ? '学生在批改页标记了做错的步骤（见 payload.wrong_steps，含步骤目标、公式与学生写法）。' +
+        '必须优先以这些被标步骤作为追问靶点：直击被标步骤的错误点与关键思路，每条给出 target_step（被标步骤序号）。'
+      : ''
   const systemPrompt = topicMode
     ? '你在为高中数学题设计"题目级"讲解检验追问：学生还没作答，先按这道题的知识点预设 2–3 个最容易出错的点。' +
       '每条 ≤60 字、第一人称、口语化，禁止"请解释/请说明/请指出/请回答"；只针对题目本身，不假设学生的具体错误。' +
@@ -500,6 +566,7 @@ export async function liveFeynmanProbe(input: {
       JSON_ONLY
     : '你在为一道错题设计"追问"，用途是检验学生是否真的理解，而不是让学生复述答案。' +
       '追问要直击：①本次错误所在步骤的错因；②这一步的关键思路；③本题难点。' +
+      wrongHint +
       '每条 ≤60 字、第一人称、口语化，禁止"请解释/请说明/请指出/请回答"。' +
       '同时给出 target_error（七类错因之一）、key_idea（这一步为什么必须这么做）、difficulty（1-3）。' +
       JSON_ONLY
@@ -518,7 +585,10 @@ export async function liveFeynmanProbe(input: {
           role: 'user',
           content:
             `上下文：${input.payload}\n\n按此 schema 输出：{"probes":[{"probe_text":"","target_error":"概念误用",` +
-            '"key_idea":"","difficulty":2,"probe_type":"causality"}]}。probe_type 取：counterexample/boundary/causality/transfer；' +
+            '"key_idea":"","difficulty":2,"probe_type":"causality"' +
+            (wrongStepsCount > 0 ? ',"target_step":1' : '') +
+            '}]}。probe_type 取：counterexample/boundary/causality/transfer；' +
+            (wrongStepsCount > 0 ? '存在被标错步时，target_step 取该条追问针对的被标步骤序号；' : '') +
             'target_error 只能取：' +
             ERROR_LABELS.join('、') +
             '。最多 3 条。',
@@ -536,6 +606,7 @@ export async function liveFeynmanProbe(input: {
       key_idea: String(p?.key_idea ?? '').trim(),
       difficulty: Math.min(3, Math.max(1, Number(p?.difficulty) || 2)),
       probe_type: String(p?.probe_type ?? 'causality'),
+      ...(Number.isInteger(Number(p?.target_step)) ? { target_step: Number(p.target_step) } : {}),
     }))
     .filter((p: { probe_text: string }) => p.probe_text)
     .slice(0, 3)

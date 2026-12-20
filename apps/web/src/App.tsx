@@ -306,6 +306,11 @@ export default function App() {
       <footer className="footnote">
         V4 范围：①拍照 → ②双通道识别 → ②b回显确认 → ③定位 → ④首次批改 → ⑤艾宾浩斯复习与分步判题 → ⑥费曼两轮 → ⑦PDF
       </footer>
+      {state.toast && (
+        <div className="toast" role="status">
+          {state.toast}
+        </div>
+      )}
 
       <SettingsPanel
         open={settingsOpen}

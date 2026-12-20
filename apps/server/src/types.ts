@@ -328,6 +328,10 @@ export interface ConfirmedSolution {
 
 /* ------------------------------ §9.3 题目定位 ------------------------------- */
 
+/** 解题阶段（固定四类；旧数据无 stage 时前端回退单一「解答」组） */
+export type SolutionStage = '审题' | '转化' | '求解' | '检验'
+export const SOLUTION_STAGES: SolutionStage[] = ['审题', '转化', '求解', '检验']
+
 export interface SolutionNode {
   node_id: string
   goal: string
@@ -342,12 +346,18 @@ export interface SolutionNode {
   misconceptions?: { id: string; claim: string }[]
   /** 题库导入：英文错因枚举原值（展示用中文七类，原值留痕，不改语义） */
   common_errors_raw?: string[]
+  /** 可选：步骤所属阶段（旧题/旧数据无此字段时为空串，运行时视为空） */
+  stage?: SolutionStage | ''
+  /** 可选：一句白话概括（≤30 字） */
+  summary?: string
 }
 
 export interface StandardSolution {
   method: string
   nodes: SolutionNode[]
   answer: string // LaTeX
+  /** 可选：总步数（应等于 nodes.length；旧数据缺省时运行时按 nodes.length 补齐） */
+  total_steps?: number
 }
 
 export interface Question {
@@ -425,6 +435,8 @@ export interface LocateResult {
       reason: string
       candidates: { source: string; question_id: string; score: number }[]
     }
+    /** normalizeNodes 适配器记录的修正告警（字段缺失/断链等） */
+    warnings?: string[]
   }
 }
 
@@ -467,7 +479,20 @@ export interface GradeResult {
   /** §8.3 交付面所需（追加字段，语义取自 standard_solution） */
   answer_latex: string
   method: string
-  skeleton: { idx: number; goal: string; formula: string; depends_on: string[] }[]
+  skeleton: {
+    idx: number
+    node_id?: string
+    goal: string
+    formula: string
+    depends_on: string[]
+    stage?: SolutionStage | ''
+    summary?: string
+    common_errors?: ErrorLabel[]
+  }[]
+  /** 可选：AI 答案总步数（应等于 skeleton.length） */
+  total_steps?: number
+  /** 可选：确认后的学生步骤快照（批改页「对照核对」左侧数据源） */
+  orig_steps?: { idx: number; text: string; latex: string | null; included: boolean }[]
   /** 完整推导默认收起：此处只给可用性标记，正文走独立接口 */
   full_derivation_locked: boolean
   provenance: {
@@ -477,11 +502,15 @@ export interface GradeResult {
   }
   /** T1：本题知识标签（与确认时定稿一致；旧数据可能缺省） */
   knowledge_points?: string[]
+  /** 可选：用户手动标记的错误步骤序号（1…N，即 node_id 数字号）；不参与判分 */
+  wrong_steps?: number[]
   meta: {
     model_trace: { role: string; model: string; ms: number }[]
     low_confidence: boolean
     /** 学生步骤级判定（需求②：按学生自己的分步判定哪一步出错） */
     step_judgement?: StepAuditItem[]
+    /** 适配器修正告警（normalizeNodes 等） */
+    warnings?: string[]
   }
 }
 

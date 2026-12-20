@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FlowApi } from '../store/useFlow'
 import { isDirectType } from '../store/useFlow'
-import { MathText, RichText } from '../components/Tex'
+import { MathText, RichText, Tex } from '../components/Tex'
 import { Badge, Banner, PanelHead, Spinner } from '../components/ui'
 import type { DirectAnswerResult, QuestionType, SubQuestion } from '../lib/types'
 
@@ -26,6 +26,8 @@ function QuestionCard({ flow, q }: { flow: FlowApi; q: SubQuestion }) {
   const direct = isDirectType(q.question_type)
   const entry = flow.state.directAnswers[q.sub_id]
   const done = flow.state.doneSubIds.includes(q.sub_id)
+  // 工程字段（步骤切片、来源明细等）一律收进「详情」层，默认不展示
+  const [detailOpen, setDetailOpen] = useState(false)
 
   return (
     <section className="panel" style={{ marginBottom: 14 }}>
@@ -88,25 +90,69 @@ function QuestionCard({ flow, q }: { flow: FlowApi; q: SubQuestion }) {
                   {entry.data.analysis ? <RichText text={entry.data.analysis} /> : <span className="hint">暂无解析</span>}
                 </div>
               </div>
-              {entry.data.knowledge_points?.length > 0 && (
-                <div className="hint" style={{ marginTop: 8 }}>
-                  知识点：{entry.data.knowledge_points.join('、')}
-                </div>
-              )}
-              <div className="hint" style={{ marginTop: 6 }}>
-                {sourceText(entry.data)}
-                {entry.data.notice ? ` · ${entry.data.notice}` : ''}
-              </div>
             </>
           )}
           {!entry && <span className="hint">等待生成…</span>}
         </div>
       ) : (
         <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }}>
-          <span className="hint">识别到 {q.steps?.length ?? 0} 步手写步骤</span>
           <button className="btn btn-primary btn-sm" onClick={() => flow.enterSubQuestion(q.sub_id)}>
             确认并批改
           </button>
+        </div>
+      )}
+
+      <div className="recog-detail-row">
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm detail-toggle"
+          aria-expanded={detailOpen}
+          onClick={() => setDetailOpen((v) => !v)}
+        >
+          {detailOpen ? '▴ 收起详情' : '▾ 详情'}
+        </button>
+      </div>
+      {detailOpen && (
+        <div className="recog-detail-box">
+          <div className="hint">题型：{TYPE_LABEL[q.question_type] ?? '解答题'}</div>
+          {!direct && (
+            <>
+              {(q.steps ?? []).length === 0 ? (
+                <div className="hint">未识别到手写步骤</div>
+              ) : (
+                <div className="stack" style={{ gap: 4, marginTop: 4 }}>
+                  {(q.steps ?? []).map((st, i) => (
+                    <div key={st.idx} className="hint">
+                      第 {i + 1} 行：{st.text || '（无文字）'}
+                      {st.latex && (
+                        <span style={{ marginLeft: 6 }}>
+                          <Tex latex={st.latex} />
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {(q.removed_marks ?? []).length > 0 && (
+                <div className="hint" style={{ marginTop: 4 }}>
+                  已划掉/涂改 {q.removed_marks.length} 处，不计入解答
+                </div>
+              )}
+            </>
+          )}
+          {direct && entry?.data && (
+            <>
+              {entry.data.knowledge_points?.length > 0 && (
+                <div className="hint" style={{ marginTop: 4 }}>
+                  知识点：{entry.data.knowledge_points.join('、')}
+                </div>
+              )}
+              <div className="hint" style={{ marginTop: 4 }}>
+                {sourceText(entry.data)}
+                {entry.data.notice ? ` · ${entry.data.notice}` : ''}
+              </div>
+            </>
+          )}
         </div>
       )}
     </section>
@@ -146,13 +192,12 @@ export function MultiResultView({ flow }: { flow: FlowApi }) {
   return (
     <div>
       <PanelHead
-        eyebrow="Multi"
+        eyebrow="多题结果"
         title={`识别到 ${qs.length} 道题`}
         sub="选择题/填空题直接给出答案与解析（不展示解题过程）；解答题逐题确认后批改"
       />
       <Banner tone="info">
         共 {qs.length} 道：直接出答案解析 {directCount} 道，需步骤确认 {solutionCount} 道。
-        {state.recognition?.meta.warnings?.length ? ` ${state.recognition.meta.warnings[0]}` : ''}
       </Banner>
 
       {qs.map((q) => (

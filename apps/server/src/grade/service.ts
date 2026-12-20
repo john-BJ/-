@@ -111,11 +111,22 @@ const VERDICT_TEXT: Record<string, string> = {
 export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
   const { confirmed, nodes, answer, method } = input
   const steps = confirmed.steps.filter((s) => s.included)
-  const skeleton = nodes.slice(0, 7).map((n, i) => ({
+  // 骨架与 nodes 一一对应（序号 1…N，N === total_steps），展示层按 depends_on 拓扑序渲染
+  const skeleton = nodes.map((n, i) => ({
     idx: i + 1,
+    node_id: n.node_id,
     goal: n.goal,
     formula: n.formula,
-    depends_on: n.depends_on,
+    depends_on: n.depends_on ?? [],
+    stage: n.stage ?? ('' as const),
+    summary: n.summary ?? '',
+    common_errors: n.common_errors ?? [],
+  }))
+  const orig_steps = confirmed.steps.map((s) => ({
+    idx: s.idx,
+    text: s.text,
+    latex: s.latex,
+    included: Boolean(s.included),
   }))
 
   if (steps.length === 0) {
@@ -143,6 +154,8 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
       answer_latex: answer,
       method,
       skeleton,
+      total_steps: nodes.length,
+      orig_steps,
       full_derivation_locked: true,
       provenance: { question_id: input.question_id, source_type: input.source_type, notice: input.notice },
       meta: { model_trace: input.trace, low_confidence: true },
@@ -376,6 +389,8 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
     answer_latex: answer,
     method,
     skeleton,
+    total_steps: nodes.length,
+    orig_steps,
     full_derivation_locked: true,
     provenance: { question_id: input.question_id, source_type: input.source_type, notice: input.notice },
     meta: { model_trace: input.trace, low_confidence: confidence < 0.6, step_judgement: audit.items },

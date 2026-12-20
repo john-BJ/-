@@ -192,7 +192,12 @@ export async function lookupOfficialSolution(
         url: c.url,
         title: c.title || null,
         answer: out.answer,
-        solution: { method: out.method || '官方解答', nodes: out.nodes, answer: out.answer },
+        solution: {
+          method: out.method || '官方解答',
+          nodes: out.nodes,
+          answer: out.answer,
+          total_steps: out.total_steps ?? out.nodes.length,
+        },
         derivation: out.derivation,
         analysis: out.analysis || null,
         priority: site.priority,

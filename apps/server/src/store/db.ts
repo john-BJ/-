@@ -69,6 +69,8 @@ export interface GradingRec {
   question_type?: string | null
   /** steps=常规分步批改；direct=直接答案解析（预留，默认不写入） */
   grading_mode?: 'steps' | 'direct'
+  /** 用户手动标记的错误步骤序号（AI 步骤 1…N，即 node_id 数字号）；不参与判分 */
+  wrong_steps?: number[]
 }
 
 export interface NoteRec {
@@ -278,6 +280,8 @@ export interface FeynmanProbeRec {
   /** T2：来源——首次批改定向生成（grade）还是识别期探针池补足（pool） */
   origin?: 'grade' | 'pool'
   pool_probe_id?: string | null
+  /** Q1：被标错步作为追问靶点时，记录的 AI 步骤序号（1…N）；无标记/普通探针为空 */
+  target_step?: number | null
 }
 
 /** T2：题目级费曼探针池（识别期预生成，不依赖具体错因；原文只服务端可见） */
@@ -844,6 +848,11 @@ class Repo {
       created_at: rec.created_at,
       source: rec.source ?? 'ocr',
       copied_from: rec.copied_from ?? null,
+      sub_id: rec.sub_id ?? null,
+      question_type: rec.question_type ?? null,
+      knowledge_points: rec.knowledge_points ?? [],
+      grading_mode: rec.grading_mode ?? 'steps',
+      wrong_steps: Array.isArray(rec.wrong_steps) ? [...rec.wrong_steps] : [],
     }
     this.tx(() => {
       const i = this.data.gradings.findIndex((g: any) => g.task_id === rec.task_id)
@@ -859,36 +868,43 @@ class Repo {
       .filter((r: any) => (opts.overall ? r.overall === opts.overall : true)).length
   }
 
+  private gradingView(r: any): GradingRec {
+    return {
+      task_id: r.task_id,
+      confirm_id: r.confirm_id,
+      owner_id: r.owner_id,
+      result: r.result,
+      derivation: r.derivation,
+      created_at: r.created_at,
+      knowledge_points: r.knowledge_points ?? [],
+      source: r.source ?? 'ocr',
+      copied_from: r.copied_from ?? null,
+      sub_id: r.sub_id ?? null,
+      question_type: r.question_type ?? null,
+      grading_mode: r.grading_mode ?? 'steps',
+      // 旧数据无此字段时按空数组处理
+      wrong_steps: Array.isArray(r.wrong_steps) ? r.wrong_steps : [],
+    }
+  }
+
   getGrading(task_id: string): GradingRec | undefined {
     const r = this.byId(this.data.gradings, 'task_id', task_id)
-    return r
-      ? {
-          task_id: r.task_id,
-          confirm_id: r.confirm_id,
-          owner_id: r.owner_id,
-          result: r.result,
-          derivation: r.derivation,
-          created_at: r.created_at,
-          source: r.source ?? 'ocr',
-          copied_from: r.copied_from ?? null,
-        }
-      : undefined
+    return r ? this.gradingView(r) : undefined
   }
 
   findGradingByConfirm(confirm_id: string, owner_id: string): GradingRec | undefined {
     const r = this.data.gradings.find((g: any) => g.confirm_id === confirm_id && g.owner_id === owner_id)
-    return r
-      ? {
-          task_id: r.task_id,
-          confirm_id: r.confirm_id,
-          owner_id: r.owner_id,
-          result: r.result,
-          derivation: r.derivation,
-          created_at: r.created_at,
-          source: r.source ?? 'ocr',
-          copied_from: r.copied_from ?? null,
-        }
-      : undefined
+    return r ? this.gradingView(r) : undefined
+  }
+
+  /** 写入错误步骤标记（仅展示状态，不改 result / 判分字段） */
+  setWrongSteps(task_id: string, owner_id: string, wrong_steps: number[]): GradingRec | undefined {
+    const row = this.data.gradings.find((g: any) => g.task_id === task_id && g.owner_id === owner_id)
+    if (!row) return undefined
+    this.tx(() => {
+      row.wrong_steps = [...wrong_steps]
+    })
+    return this.getGrading(task_id)
   }
 
   listGradings(owner_id: string, opts: { labels?: string[]; overall?: string; limit?: number; offset?: number } = {}): RecordSummary[] {

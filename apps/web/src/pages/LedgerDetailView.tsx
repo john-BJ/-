@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { Badge, Banner, PanelHead, Spinner } from '../components/ui'
-import { MathMaybe, RichText, Tex } from '../components/Tex'
+import { RichText, Tex } from '../components/Tex'
+import { AiSolutionSteps } from '../components/AiSolutionSteps'
 import { exportSinglePdf } from '../lib/pdf'
 
 const STATE_TEXT: Record<string, { label: string; tone: 'ok' | 'warn' | 'neutral' }> = {
@@ -96,7 +97,7 @@ export function LedgerDetailView({
   return (
     <div className="panel">
       <div className="spread" style={{ marginBottom: 10 }}>
-        <PanelHead eyebrow="Detail" title="错题详情" sub={data.state?.reason} />
+        <PanelHead eyebrow="错题详情" title="错题详情" sub={data.state?.reason} />
         <button className="btn btn-sm" onClick={onBack}>
           返回台账
         </button>
@@ -139,18 +140,15 @@ export function LedgerDetailView({
 
       <section className="detail-block">
         <h3>解题骨架</h3>
-        <ol className="detail-steps">
-          {(g?.skeleton ?? []).map((s: any) => (
-            <li key={s.idx} className={g?.error_localization?.first_error_step === s.idx ? 'bad' : ''}>
-              <div className="detail-step-goal">{s.goal}</div>
-              {s.formula && (
-                <div className="detail-step-formula">
-                  <MathMaybe text={s.formula} />
-                </div>
-              )}
-            </li>
-          ))}
-        </ol>
+        {/* 复用批改页同一组件：错步红底标记同步呈现，台账详情只读（不可再点） */}
+        <AiSolutionSteps
+          steps={g?.skeleton ?? []}
+          method={g?.method}
+          wrongSteps={Array.isArray(data.wrong_steps) ? data.wrong_steps : g?.wrong_steps ?? []}
+          readOnly
+          nodeJudgements={g?.node_judgement}
+          origSteps={Array.isArray(g?.orig_steps) ? g.orig_steps : undefined}
+        />
         {g?.answer_latex && (
           <div className="hint" style={{ marginTop: 6 }}>
             标准答案：<Tex latex={g.answer_latex} />

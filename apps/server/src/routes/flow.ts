@@ -39,6 +39,22 @@ import type {
 } from '../types'
 import { overlapRatio } from '../lib/similarity'
 import { ERROR_LABELS } from '../types'
+import { normalizeStandardSolution } from '../modules/steps/normalize'
+import { normalizeWrongSteps } from '../modules/wrong-steps'
+
+/** 三种答案来源统一走 normalizeNodes 适配器；修正告警记入 meta.warnings */
+function withNormalizedSolution(res: LocateResult): LocateResult {
+  if (!res.standard_solution) return res
+  const { solution, warnings } = normalizeStandardSolution(res.standard_solution)
+  if (!solution) return res
+  const prevWarnings = res.meta.warnings ?? []
+  const merged = Array.from(new Set([...prevWarnings, ...warnings]))
+  return {
+    ...res,
+    standard_solution: solution,
+    meta: merged.length ? { ...res.meta, warnings: merged } : res.meta,
+  }
+}
 
 export default async function flowRoutes(app: FastifyInstance) {
   /* ------------------------------- 上传 ------------------------------- */
@@ -333,11 +349,11 @@ export default async function flowRoutes(app: FastifyInstance) {
       if (ocr.fallback === 'unavailable') warnings.push('印刷体通道不可用，本次没有识别题干：请对照原图人工补录，或稍后重试')
       if (ocr.fallback === 'blank') warnings.push('图片近乎空白，未做印刷体识别：请重新拍摄，让题目占满画面')
       if (ocr.layout_source === 'none') warnings.push('印刷体通道未返回版面坐标，框选与双通道互校已降级为仅手写通道')
-      if (ocr.conf_source === 'none') warnings.push('印刷体通道未返回逐块置信度，ocr_conf_avg 仅为占位值，不代表真实置信度')
+      if (ocr.conf_source === 'none') warnings.push('印刷体通道未返回逐块置信度，印刷体置信度仅为占位值，不代表真实置信度')
       if (!img.sample_id && trace[0]?.model.startsWith('mock')) {
         warnings.push('该图片未绑定演示样本，当前演示模式下无法产生识别结果')
       }
-      if (allSteps.some((s) => s.conf < 0.6)) warnings.push('存在置信度低于 0.6 的步骤，已标记为待确认')
+      if (allSteps.some((s) => s.conf < 0.6)) warnings.push('存在置信度偏低的步骤，已标记为待核对')
       if (allDiff.some((d) => d.status === 'conflict')) warnings.push('双通道存在读数冲突，需在确认页裁定')
       if (primaryLogical.length && primaryLogical.length < primary.steps.length) {
         warnings.push(`已按学生书写逻辑把 ${primary.steps.length} 行识别结果合并为 ${primaryLogical.length} 步，请核对分步是否与你的思路一致`)
@@ -551,7 +567,8 @@ export default async function flowRoutes(app: FastifyInstance) {
 
   async function ensureLocate(sol: ConfirmedSolution, userId: string): Promise<LocateResult> {
     const cached = repo.getLocate(sol.confirm_id)
-    if (cached) return cached
+    // 旧缓存同样过一遍适配器（数据兼容：旧库无 total_steps/stage 也能正常展示）
+    if (cached) return withNormalizedSolution(cached)
     const rec = repo.getRecognition(sol.task_id)
     if (!rec || rec.owner_id !== userId) throw err.notFound('识别结果')
     const img = repo.getImage(rec.image_id)
@@ -570,8 +587,10 @@ export default async function flowRoutes(app: FastifyInstance) {
     const rawTags = result.knowledge_points?.length ? result.knowledge_points : sol.knowledge_points ?? []
     const canonicalTags = normalizeKnowledgeTags(rawTags).canonical
     const resultWithTags: LocateResult = canonicalTags.length ? { ...result, knowledge_points: canonicalTags } : result
-    repo.insertLocate({ confirm_id: sol.confirm_id, owner_id: userId, result: resultWithTags, created_at: nowIso() })
-    return resultWithTags
+    // 题库 / 官方 / 模型三种来源的节点统一编号、修复依赖、对齐 total_steps
+    const normalized = withNormalizedSolution(resultWithTags)
+    repo.insertLocate({ confirm_id: sol.confirm_id, owner_id: userId, result: normalized, created_at: nowIso() })
+    return normalized
   }
 
   /** 识别期预取状态：官方解答查到没、模型解答好没好，前端据此显示但不阻塞 */
@@ -648,6 +667,9 @@ export default async function flowRoutes(app: FastifyInstance) {
         new Set((sol.knowledge_points?.length ? sol.knowledge_points : located.knowledge_points ?? []).filter(Boolean)),
       )
       if (gradeKp.length) result.knowledge_points = gradeKp
+      if (located.meta.warnings?.length) {
+        result.meta.warnings = Array.from(new Set([...(result.meta.warnings ?? []), ...located.meta.warnings]))
+      }
       repo.insertGrading(
         {
           task_id: ctx.task_id,
@@ -733,7 +755,26 @@ export default async function flowRoutes(app: FastifyInstance) {
     const g = repo.getGrading(task_id)
     if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')
     const note = repo.getNote(task_id)
-    return { ...g.result, student_free_note: note?.note ?? '' }
+    return { ...g.result, wrong_steps: g.wrong_steps ?? [], student_free_note: note?.note ?? '' }
+  })
+
+  /**
+   * 错误步骤标记（仅改展示状态，不参与判分）：
+   * body { wrong_steps: number[] }，序号为 AI 步骤 1…N（node_id 数字号）；
+   * 校验 owner 一致、序号 ∈ [1, total_steps]，去重排序后写入 GradingRec.wrong_steps 并落盘。
+   */
+  app.patch('/api/gradings/:task_id/wrong-steps', async (req) => {
+    const user = requireUser(req)
+    const { task_id } = req.params as { task_id: string }
+    const g = repo.getGrading(task_id)
+    if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')
+    const body = (req.body ?? {}) as { wrong_steps?: unknown }
+    const totalSteps = g.result.total_steps ?? g.result.skeleton?.length ?? 0
+    const checked = normalizeWrongSteps(body.wrong_steps, totalSteps)
+    if (!checked.ok) throw new ApiError(400, checked.code, checked.message)
+    repo.setWrongSteps(task_id, user.user_id, checked.wrong_steps)
+    await repo.settle()
+    return { ok: true, task_id, wrong_steps: checked.wrong_steps, total_steps: totalSteps }
   })
 
   /** 完整推导默认收起：只有显式调用本接口才下发正文 */

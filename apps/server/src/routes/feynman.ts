@@ -13,7 +13,7 @@ export default async function feynmanRoutes(app: FastifyInstance) {
     const { grade_task_id } = (req.body ?? {}) as { grade_task_id?: string }
     if (!grade_task_id) throw err.badRequest('缺少 grade_task_id', 'MISSING_PARAM')
     try {
-      return startSession(user.user_id, grade_task_id)
+      return await startSession(user.user_id, grade_task_id)
     } catch (e) {
       if ((e as Error).message === 'GRADING_NOT_FOUND') throw err.notFound('批改结果')
       throw e

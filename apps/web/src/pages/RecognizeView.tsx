@@ -3,12 +3,12 @@ import type { FlowApi } from '../store/useFlow'
 import { Spinner } from '../components/ui'
 
 const STAGES = [
-  { label: 'OCR 与 AI 同时识别', at: 18, note: '两条通道并行起跑，互不等待' },
-  { label: '手写识别与全量转写 · GLM-5.3-Flash', at: 45, note: '先转写学生全部书写，不预先合并步骤' },
+  { label: '印刷体与手写同时识别', at: 18, note: '两条通道并行起跑，互不等待' },
+  { label: '手写识别与全量转写', at: 45, note: '先转写学生全部书写，不预先合并步骤' },
   { label: '官方解答检索（后台）', at: 62, note: '权威题库按优先级：学科网 / 菁优网 / 组卷网等' },
   { label: '按学生逻辑分步', at: 78, note: '按书写逻辑合并为若干步' },
   { label: '双通道互校', at: 86, note: '逐字符 / 逐公式 / 逐切片比对' },
-  { label: '整理确认页', at: 96, note: '标注冲突与低置信' },
+  { label: '整理确认页', at: 96, note: '标注待核对项与冲突' },
 ]
 
 export function RecognizeView({ flow }: { flow: FlowApi }) {
@@ -24,7 +24,7 @@ export function RecognizeView({ flow }: { flow: FlowApi }) {
   return (
     <div className="panel progress-wrap">
       <div className="progress-hero">
-        <div className="eyebrow">Recognizing</div>
+        <div className="eyebrow">识别中</div>
         <h2>双通道识别中</h2>
         <p>
           {state.stageText || '正在提交任务'} · 已用时 {elapsed}s
@@ -57,7 +57,7 @@ export function RecognizeView({ flow }: { flow: FlowApi }) {
 
       <div className="divider" />
       <div className="hint">
-        识别结果不会直接生效：下一步需要你逐条确认，才产生下游唯一可信的 ConfirmedSolution。
+        识别结果不会直接生效：下一步需要你逐条确认，确认后的步骤才会进入批改。
       </div>
     </div>
   )

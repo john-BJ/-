@@ -35,6 +35,8 @@ export interface EditableStep {
   lines?: number[]
   /** 学生原稿里的分步标记（①②、综上…） */
   marker?: string | null
+  /** UI 态：详情层是否展开（仅前端内存，不落库、提交前不重置） */
+  expanded: boolean
 }
 
 export type Phase = 'boot' | 'upload' | 'recognizing' | 'multi' | 'confirming' | 'grading' | 'graded' | 'reviewed'
@@ -78,6 +80,7 @@ function buildEditableSteps(rec: RecognizeResult, q: SubQuestion): EditableStep[
           resolvedChoice: null,
           lines: l.lines,
           marker: l.marker,
+          expanded: false,
         }
       })
     : stepsSrc.map((st) => ({
@@ -93,6 +96,7 @@ function buildEditableSteps(rec: RecognizeResult, q: SubQuestion): EditableStep[
         resolvedChoice: null,
         lines: [st.idx],
         marker: null,
+        expanded: false,
       }))
 }
 
@@ -149,6 +153,9 @@ const EMPTY: FlowState = {
   activeSubId: null,
   directAnswers: {},
   doneSubIds: [],
+  wrongSteps: [],
+  redoBaseline: null,
+  toast: null,
 }
 
 export interface FlowState {
@@ -190,6 +197,12 @@ export interface FlowState {
   directAnswers: Record<string, DirectAnswerEntry>
   /** 已批改完成的解答子题 id */
   doneSubIds: string[]
+  /** 错误步骤标记（AI 步骤序号 1…N，node_id 数字号）；乐观更新，失败回滚 */
+  wrongSteps: number[]
+  /** 复做/复习进入时保留上一轮的 AI 步骤与错步标记，作为对照提示（只读红底） */
+  redoBaseline: { skeleton: import('../lib/types').SkeletonStep[]; method: string; wrongSteps: number[] } | null
+  /** 轻量提示（标记保存失败等），由 App 顶部/底部 toast 呈现 */
+  toast: string | null
 }
 
 let seq = 0
@@ -615,6 +628,7 @@ export function useFlow() {
         status: 'verified',
         conflict: null,
         resolvedChoice: null,
+        expanded: true,
       },
     ])
     pushEdit({ action: 'edit_text', target: 0, detail: '手动补充步骤' })
@@ -626,6 +640,31 @@ export function useFlow() {
       pushEdit({ action: 'strike', target: idxOf(key), detail: '删除空步骤' })
     },
     [pushEdit, setSteps],
+  )
+
+  /** 逐条独立展开/收起「详情」层（仅 UI 态，提交前不重置） */
+  const toggleStepExpand = useCallback(
+    (idx: number | string) => {
+      setSteps((prev) =>
+        prev.map((s) =>
+          (typeof idx === 'string' ? s.key === idx : s.idx === idx) ? { ...s, expanded: !s.expanded } : s,
+        ),
+      )
+    },
+    [setSteps],
+  )
+
+  /** 统一更新入口：patch 仅允许 text / latex / included（UI 态与其它字段不可借此修改） */
+  const updateStep = useCallback(
+    (idx: number | string, patch: Partial<Pick<EditableStep, 'text' | 'latex' | 'included'>>) => {
+      const list = stepsRef.current
+      const step = typeof idx === 'string' ? list.find((s) => s.key === idx) : list.find((s) => s.idx === idx)
+      if (!step) return
+      if (typeof patch.text === 'string') updateText(step.key, patch.text)
+      if ('latex' in patch) updateLatex(step.key, patch.latex ?? '')
+      if (typeof patch.included === 'boolean' && patch.included !== step.included) toggleInclude(step.key)
+    },
+    [toggleInclude, updateLatex, updateText],
   )
 
   /* -------------------------------- 确认 -------------------------------- */
@@ -690,7 +729,14 @@ export function useFlow() {
         const doneSubIds = state.activeSubId
           ? Array.from(new Set([...state.doneSubIds, state.activeSubId]))
           : state.doneSubIds
-        patch({ phase: 'graded', grade, task: done, doneSubIds })
+        patch({
+          phase: 'graded',
+          grade,
+          task: done,
+          doneSubIds,
+          // 新批改默认无错步标记；若接口带回旧标记则同步（兼容重复进入）
+          wrongSteps: Array.isArray(grade.wrong_steps) ? grade.wrong_steps : [],
+        })
       } catch (e) {
         const err = e as ApiError
         patch({
@@ -780,6 +826,7 @@ export function useFlow() {
         locate: null,
         grade: null,
         error: null,
+        wrongSteps: [],
       })
     },
     [patch, state.recognition, state.subQuestions],
@@ -796,6 +843,7 @@ export function useFlow() {
       locate: null,
       grade: null,
       error: null,
+      wrongSteps: [],
     })
   }, [patch])
 
@@ -817,6 +865,31 @@ export function useFlow() {
     if (preparedRef.current) URL.revokeObjectURL(preparedRef.current.url)
     preparedRef.current = null
     setState((s) => ({ ...EMPTY, meta: s.meta, phase: 'upload', redoOf: gradeTaskId }))
+    // 复做/复习进入时：若上一轮存在 wrong_steps，保留 AI 步骤与红底标记作为对照提示
+    void api
+      .record(gradeTaskId)
+      .then((rec: any) => {
+        const ws: number[] = Array.isArray(rec?.wrong_steps)
+          ? rec.wrong_steps.filter((n: unknown) => typeof n === 'number' && Number.isInteger(n))
+          : []
+        setState((s) =>
+          s.redoOf === gradeTaskId
+            ? {
+                ...s,
+                wrongSteps: ws,
+                redoBaseline:
+                  ws.length > 0
+                    ? {
+                        skeleton: Array.isArray(rec?.skeleton) ? rec.skeleton : [],
+                        method: String(rec?.method ?? ''),
+                        wrongSteps: ws,
+                      }
+                    : null,
+              }
+            : s,
+        )
+      })
+      .catch(() => undefined)
   }, [])
 
   /** 刷新/直达链接时按 task_id 复原批改页（BUG-17） */
@@ -852,6 +925,9 @@ export function useFlow() {
           confirmed_at: (rec as any).created_at,
         } as unknown as ConfirmedSolution,
         stemDraft: detail?.locate?.stem ?? '',
+        wrongSteps: Array.isArray((rec as any).wrong_steps) ? (rec as any).wrong_steps : [],
+        redoBaseline: null,
+        toast: null,
       }))
     } catch (e) {
       patch({
@@ -864,8 +940,37 @@ export function useFlow() {
   const reset = useCallback(() => {
     if (preparedRef.current) URL.revokeObjectURL(preparedRef.current.url)
     preparedRef.current = null
-    setState((s) => ({ ...EMPTY, meta: s.meta, phase: 'upload' }))
+    setState((s) => ({ ...EMPTY, meta: s.meta, phase: 'upload', toast: null }))
   }, [])
+
+  /** 错误步骤标记：乐观更新 + 调接口，失败回滚并 toast（只改展示状态，不参与判分） */
+  const toggleWrongStep = useCallback(
+    async (n: number) => {
+      const gradeTaskId = state.grade?.task_id
+      if (!gradeTaskId) return
+      const prev = state.wrongSteps
+      const next = prev.includes(n)
+        ? prev.filter((x) => x !== n)
+        : Array.from(new Set([...prev, n])).sort((a, b) => a - b)
+      patch({ wrongSteps: next })
+      try {
+        const res = await api.setWrongSteps(gradeTaskId, next)
+        if (Array.isArray(res?.wrong_steps)) {
+          setState((s) => (s.grade?.task_id === gradeTaskId ? { ...s, wrongSteps: res.wrong_steps } : s))
+        }
+      } catch (e) {
+        setState((s) =>
+          s.grade?.task_id === gradeTaskId
+            ? { ...s, wrongSteps: prev, toast: `标记保存失败：${e instanceof Error ? e.message : '请稍后重试'}` }
+            : s,
+        )
+        setTimeout(() => {
+          setState((s) => ({ ...s, toast: null }))
+        }, 3200)
+      }
+    },
+    [patch, state.grade?.task_id, state.wrongSteps],
+  )
 
   const imageSrc = state.uploadMeta
     ? state.uploadMeta.image_src || ''
@@ -890,6 +995,9 @@ export function useFlow() {
     resolveConflict,
     addStep,
     removeStep,
+    toggleStepExpand,
+    updateStep,
+    toggleWrongStep,
     confirmSolution,
     setStem,
     setKnowledgePoints,

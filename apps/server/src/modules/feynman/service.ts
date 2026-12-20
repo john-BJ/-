@@ -5,6 +5,7 @@ import { newId, nowIso } from '../../lib/util'
 import { similarity } from '../../lib/similarity'
 import { env } from '../../env'
 import type { ErrorLabel, GradeResult, SolutionNode } from '../../types'
+import { ensureProbes } from './probe'
 import {
   askCandidates,
   confusionPhrase,
@@ -63,7 +64,13 @@ function loadCtx(ownerId: string, gradeTaskId: string): Ctx {
  */
 function listSessionProbes(ownerId: string, gradeTaskId: string, stem: string): FeynmanProbeRec[] {
   const graded = repo.listProbes(ownerId, gradeTaskId)
-  if (graded.length) return graded
+  if (graded.length) {
+    // Q1：被标错步（wrong_steps）优先作为追问靶点排在最前
+    const wrongSteps = repo.getGrading(gradeTaskId)?.wrong_steps ?? []
+    if (!wrongSteps.length) return graded
+    const rank = (p: FeynmanProbeRec) => (p.target_step != null && wrongSteps.includes(p.target_step) ? 0 : 1)
+    return [...graded].sort((a, b) => rank(a) - rank(b))
+  }
   if (!stem) return []
   return repo.listPoolProbes(ownerId, stemHashOf(stem)).map((p) => ({
     probe_id: p.pool_id,
@@ -128,10 +135,31 @@ export function getSessionView(ownerId: string, sessionId: string): SessionView 
   }
 }
 
-export function startSession(ownerId: string, gradeTaskId: string): SessionView {
+export async function startSession(ownerId: string, gradeTaskId: string): Promise<SessionView> {
   const ctx = loadCtx(ownerId, gradeTaskId)
   const existing = repo.listSessions(ownerId, gradeTaskId).find((s) => !s.finished_at)
   if (existing) return getSessionView(ownerId, existing.session_id)
+
+  // Q1：若学生在批改页标记了错误步骤（wrong_steps），开始讲解前确保有针对被标步骤的追问靶点
+  try {
+    const gRec = repo.getGrading(gradeTaskId)
+    if (gRec?.wrong_steps?.length) {
+      await ensureProbes(
+        {
+          ownerId,
+          gradeTaskId,
+          questionId: ctx.grading.provenance.question_id,
+          stem: ctx.stem,
+          grading: ctx.grading,
+          nodes: ctx.nodes,
+          wrongSteps: gRec.wrong_steps,
+        },
+        [],
+      )
+    }
+  } catch {
+    /* 追问靶点补充失败不阻断费曼会话 */
+  }
 
   const roundsPlanned = ctx.label ? FEYNMAN.MAX_ROUNDS : 1
   const session: FeynmanSessionRec = {

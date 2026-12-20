@@ -2,9 +2,16 @@ import { useState } from 'react'
 import type { FlowApi } from '../store/useFlow'
 import { api } from '../lib/api'
 import { Tex } from '../components/Tex'
+import { AiSolutionSteps } from '../components/AiSolutionSteps'
 import { Badge, Banner, ConfidenceMeter, PanelHead, Spinner } from '../components/ui'
 import { exportSinglePdf } from '../lib/pdf'
-import type { GradeResult, SimilarResult } from '../lib/types'
+import type { GradeResult, OrigStep, SimilarResult } from '../lib/types'
+
+const AUDIT_MODE_LABEL: Record<string, string> = {
+  rule: '规则判定',
+  verify: '按判据核验',
+  compare: '对照标准解',
+}
 
 export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynman?: (id: string) => void; onRedo?: (id: string) => void }) {
   const { state } = flow
@@ -58,6 +65,14 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
   const el = grade.error_localization
   const isCorrect = grade.overall === 'correct'
   const lowConf = grade.meta.low_confidence
+  // 错误步骤标记（AI 步骤 1…N，node_id 数字号）：state.wrongSteps 始终与接口同步（取消到空数组也要生效）
+  const wrongSteps = Array.isArray(state.wrongSteps) ? state.wrongSteps : grade.wrong_steps ?? []
+  // 对照核对左侧：确认后的学生步骤（新批改记录带 orig_steps；旧记录/刷新兜底用当前确认步骤）
+  const origSteps: OrigStep[] =
+    grade.orig_steps ??
+    state.steps
+      .map((s) => ({ idx: s.idx, text: s.text, latex: s.latex, included: s.included }))
+      .filter((s) => s.included)
 
   async function unlock() {
     setUnlocking(true)
@@ -128,7 +143,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
       {grade.meta.step_judgement?.length ? (
         <section className="panel">
           <PanelHead
-            eyebrow="Step Audit"
+            eyebrow="逐步判定"
             title={`逐步判定（按你的 ${grade.meta.step_judgement.length} 步）`}
             sub="先判每一步本身是否成立、能否由上一步推出，再定位第一处出错"
           />
@@ -141,9 +156,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
                 {it.label && <Badge tone="neutral">{it.label}</Badge>}
                 <span className="hint" style={{ flex: 1 }}>
                   {it.reason}
-                  <span className="mono" style={{ marginLeft: 6, opacity: 0.6 }}>
-                    {it.mode}
-                  </span>
+                  <span style={{ marginLeft: 6, opacity: 0.6 }}>（{AUDIT_MODE_LABEL[it.mode] ?? '对照标准解'}）</span>
                 </span>
               </div>
             ))}
@@ -173,31 +186,30 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
 
           <section className="panel">
             <PanelHead
-              eyebrow="Skeleton"
-              title={`关键步骤骨架（${grade.skeleton.length} 步）`}
-              sub="只看骨架，先自己回想细节"
+              eyebrow="关键步骤"
+              title="关键步骤骨架"
+              sub="点卡片空白处或「标记」可标记做错的步骤（不影响判分）"
             />
-            <ol className="skeleton-list">
-              {grade.skeleton.map((s, i) => {
-                const bad = grade.node_judgement[i]?.verdict !== 'correct'
-                return (
-                  <li key={s.idx} className={`skeleton-item${bad ? ' bad' : ''}`}>
-                    <span className="sk-no">{s.idx}</span>
-                    <div>
-                      <div className="sk-goal">{s.goal}</div>
-                      <div className="sk-formula">
-                        <Tex latex={s.formula} />
-                      </div>
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
+            {grade.meta.warnings && grade.meta.warnings.length > 0 && (
+              <Banner tone="warn">
+                {grade.meta.warnings.map((w, i) => (
+                  <div key={i}>{w}</div>
+                ))}
+              </Banner>
+            )}
+            <AiSolutionSteps
+              steps={grade.skeleton}
+              method={grade.method}
+              wrongSteps={wrongSteps}
+              onToggleWrong={(n) => void flow.toggleWrongStep(n)}
+              nodeJudgements={grade.node_judgement}
+              origSteps={origSteps}
+            />
           </section>
 
           {locate && (
             <section className="panel">
-              <PanelHead eyebrow="Provenance" title="溯源与知识点" sub={locate.source.license_note} />
+              <PanelHead eyebrow="溯源" title="溯源与知识点" sub={locate.source.license_note} />
               <div className="row" style={{ gap: 6 }}>
                 {kpList.map((k) => (
                   <Badge key={k} tone="neutral">
@@ -224,7 +236,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
           <section className={`error-card${isCorrect ? ' correct' : ''}`}>
             <div className="error-head">
               <span className="eyebrow" style={{ color: isCorrect ? 'var(--ok)' : 'var(--err)' }}>
-                {isCorrect ? 'Result' : 'First Error'}
+                {isCorrect ? '判定结果' : '首错步'}
               </span>
               <h3 style={{ fontSize: 16 }}>{isCorrect ? '这道题全对' : '首错步'}</h3>
               {grade.error_localization.primary_label && (
@@ -289,7 +301,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
           </section>
 
           <section className="panel">
-            <PanelHead eyebrow="Full Solution" title="完整逐步推导" sub="默认收起" />
+            <PanelHead eyebrow="完整推导" title="完整逐步推导" sub="默认收起" />
             {derivationError ? (
               <div className="locked-panel">
                 <h3>加载失败</h3>
@@ -388,7 +400,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
           {similar && (
             <section className="panel">
               <PanelHead
-                eyebrow="Similar"
+                eyebrow="类似题"
                 title={`类似题推荐（${similar.items.length} 题）`}
                 sub={`题库高置信 ${similar.bank.matched_high} 条 / 阈值 ≥${similar.thresholds.min_results}${similar.meta.cached ? ' · 缓存' : ''}`}
               />

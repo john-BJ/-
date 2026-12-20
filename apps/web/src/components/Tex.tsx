@@ -34,7 +34,9 @@ export function Tex({ latex, display = false, className }: TexProps) {
     return (
       <span className="tex-fallback" title="LaTeX 无法解析，已降级显示源码">
         <code>{latex}</code>
-        <span className="tag">公式未正常渲染</span>
+        <span className="tag" style={{ color: 'var(--err)' }}>
+          公式格式有误
+        </span>
       </span>
     )
   }

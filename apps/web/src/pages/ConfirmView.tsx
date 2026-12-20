@@ -4,6 +4,17 @@ import { ImageStage, type StageBox } from '../components/ImageStage'
 import { StepCard } from '../components/StepCard'
 import { Badge, Banner, PanelHead } from '../components/ui'
 
+const ROLE_LABEL: Record<string, string> = {
+  ocr: '印刷体识别',
+  vision: '手写识别',
+  reason: '解题推理',
+  official: '官方解答抽取',
+  segment: '逻辑分步',
+  step_audit: '逐步判分',
+  tagging: '知识标签',
+  direct: '直接答案解析',
+}
+
 export function ConfirmView({ flow }: { flow: FlowApi }) {
   const { state, unresolvedConflicts, canConfirm } = flow
   const [activeKey, setActiveKey] = useState<string | null>(null)
@@ -86,37 +97,43 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             <Badge tone={state.recognition?.meta.provider_mode === 'live' ? 'ok' : 'warn'}>
               {state.recognition?.meta.provider_mode === 'live' ? '真实模型' : '演示样本'}
             </Badge>
-            <span>识别置信均值 {Math.round((state.recognition?.meta.vision_conf_avg ?? 0) * 100)}%</span>
-            {state.recognition?.meta.model_trace.map((t) => (
-              <span key={t.role} className="mono">
-                {t.role} {t.ms}ms
-              </span>
-            ))}
+            {(() => {
+              const low =
+                state.recognition?.meta.low_confidence || state.steps.some((s) => s.included && s.conf < 0.6)
+              return <Badge tone={low ? 'warn' : 'ok'}>{low ? '待核对' : '识别可靠'}</Badge>
+            })()}
           </div>
 
+          {/* 工程字段（模型耗时等）收进「识别详情」折叠层，默认不出现 */}
+          <details className="recog-details" style={{ marginBottom: 10 }}>
+            <summary>识别详情（模型耗时与置信信息）</summary>
+            <div className="stack" style={{ marginTop: 6, gap: 4 }}>
+              {state.recognition?.meta.model_trace.map((t) => (
+                <span key={t.role} className="hint">
+                  {ROLE_LABEL[t.role] ?? '识别环节'} · 耗时 {t.ms} 毫秒
+                </span>
+              ))}
+              {state.recognition?.meta.model_trace?.length === 0 && <span className="hint">暂无识别记录</span>}
+            </div>
+          </details>
+
           {state.removedMarks.length > 0 && (
-            <details className="excluded-list" style={{ marginTop: 10 }}>
-              <summary>
-                识别时清理的涂改 {state.removedMarks.length} 项 · 展开查看
-              </summary>
+            <div className="removed-inline" style={{ marginBottom: 10 }}>
+              <div className="hint" style={{ marginBottom: 4 }}>
+                已划掉/涂改的内容（不计入解答）：
+              </div>
               {state.removedMarks.map((m) => (
-                <div key={m.idx} className="removed-item">
-                  <Badge tone="neutral">
-                    {m.reason === 'crossed_out' ? '划掉' : m.reason === 'draft' ? '草稿' : '页边'}
-                  </Badge>
+                <div key={m.idx} className="removed-mark-line">
                   <span className="strike-text">{m.text}</span>
                 </div>
               ))}
-              <div className="hint" style={{ marginTop: 6 }}>
-                这些内容不会进入批改，但留痕可追溯。
-              </div>
-            </details>
+            </div>
           )}
         </div>
 
         <div className="steps-col">
           <div className="steps-head">
-            <PanelHead eyebrow="Step 2b" title="②b 回显确认" sub="全链路仅此一次人工确认" />
+            <PanelHead eyebrow="回显确认" title="②b 回显确认" sub="全链路仅此一次人工确认" />
             <div className="row">
               <Badge tone="neutral">{included.length} 步计入</Badge>
               {conflicts.length > 0 && (
@@ -128,8 +145,8 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
           </div>
 
           <Banner tone="info">
-            左边原图、右边识别文本。这里的「一步」已按你的书写逻辑合并（识别先把整页写全，再分步），
-            你可以改文字、改公式、拆分/合并/重排、把写废的步骤划掉。
+            左边原图、右边识别文本。这里的「一步」已按你的书写逻辑合并（识别先把整页写全，再分步）。
+            默认只展示人话版手写过程；点某一步右侧的「▾ 详情」可改文字、改公式、裁定冲突、拆分/合并/重排。
             <strong>确认之前，识别结果不生效。</strong>
           </Banner>
 
@@ -228,6 +245,12 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             </div>
           </div>
 
+          {state.steps.length === 0 && (
+            <div className="hint" style={{ padding: '10px 0' }}>
+              未识别到手写步骤，可点下方「＋ 补充一步」手工录入。
+            </div>
+          )}
+
           {state.steps.map((s, i) => (
             <StepCard
               key={s.key}
@@ -236,14 +259,15 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
               active={s.key === activeKey}
               isLast={i === state.steps.length - 1}
               onFocusStep={() => setActiveKey(s.key)}
-              onText={(v) => flow.updateText(s.key, v)}
-              onLatex={(v) => flow.updateLatex(s.key, v)}
+              onText={(v) => flow.updateStep(s.key, { text: v })}
+              onLatex={(v) => flow.updateStep(s.key, { latex: v })}
               onMove={(d) => flow.moveStep(s.key, d)}
               onSplit={(pos) => flow.splitStep(s.key, pos)}
               onMerge={() => flow.mergeStep(s.key)}
               onToggle={() => flow.toggleInclude(s.key)}
               onResolve={(c) => flow.resolveConflict(s.key, c)}
               onRemove={() => flow.removeStep(s.key)}
+              onToggleExpand={() => flow.toggleStepExpand(s.key)}
             />
           ))}
 
@@ -281,9 +305,7 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
 
           <div className="actionbar">
             <div style={{ flex: 1, minWidth: 180 }}>
-              <div className="hint">
-                确认后生成 ConfirmedSolution v1，带确认时间戳；下游批改只认这份数据。
-              </div>
+              <div className="hint">确认后生成确认结果，带确认时间戳；下游批改只认这份数据。</div>
               {unresolvedConflicts.length > 0 && (
                 <div className="hint" style={{ color: 'var(--warn)' }}>
                   还有 {unresolvedConflicts.length} 处冲突未裁定（第 {unresolvedConflicts.join('、')} 步）
@@ -315,7 +337,7 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             ? `还有 ${unresolvedConflicts.length} 处冲突未裁定`
             : included.length === 0
               ? '至少保留 1 个步骤'
-              : '确认后生成 ConfirmedSolution v1'}
+              : '确认后生成确认结果'}
         </div>
         <button
           className="btn btn-primary"

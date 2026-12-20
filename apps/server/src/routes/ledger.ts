@@ -148,6 +148,8 @@ export default async function ledgerRoutes(app: FastifyInstance) {
     }))
     return {
       grading: g.result,
+      // 错误步骤标记（AI 步骤 1…N）；旧记录无此字段时返回空数组
+      wrong_steps: g.wrong_steps ?? [],
       locate: loc ? { stem: loc.stem, knowledge_points: loc.knowledge_points, source: loc.source } : null,
       schedule: repo.getSchedule(grade_task_id) ?? null,
       attempts: repo.listAttempts(user.user_id, grade_task_id),

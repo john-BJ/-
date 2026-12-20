@@ -240,18 +240,44 @@ export interface ConfirmedSolution {
   knowledge_points?: string[]
 }
 
+/** 解题阶段（固定四类；无 stage 的旧题回退单一「解答」组） */
+export type SolutionStage = '审题' | '转化' | '求解' | '检验'
+
 export interface SolutionNode {
   node_id: string
   goal: string
   formula: string
   depends_on: string[]
   common_errors: ErrorLabel[]
+  stage?: SolutionStage | ''
+  summary?: string
 }
 
 export interface StandardSolution {
   method: string
   nodes: SolutionNode[]
   answer: string
+  total_steps?: number
+}
+
+/** 批改结果里的 AI 步骤骨架（与 nodes 一一对应，idx 连续 1…N） */
+export interface SkeletonStep {
+  idx: number
+  node_id?: string
+  goal: string
+  formula: string
+  depends_on: string[]
+  stage?: SolutionStage | ''
+  summary?: string
+  common_errors?: ErrorLabel[]
+}
+
+/** 批改页「对照核对」左侧：确认后的学生步骤快照 */
+export interface OrigStep {
+  idx: number
+  text: string
+  latex: string | null
+  included: boolean
 }
 
 export interface LocateResult {
@@ -267,6 +293,7 @@ export interface LocateResult {
     score: number
     derivation: { text: string; latex: string | null }[]
     dual_retrieval: { enabled: boolean; reason: string; candidates: { source: string; question_id: string; score: number }[] }
+    warnings?: string[]
   }
 }
 
@@ -289,16 +316,23 @@ export interface GradeResult {
   secondary_errors: { step: number; label: ErrorLabel }[]
   answer_latex: string
   method: string
-  skeleton: { idx: number; goal: string; formula: string; depends_on: string[] }[]
+  skeleton: SkeletonStep[]
+  /** AI 答案总步数（应等于 skeleton.length；旧数据缺省时以渲染步数为准） */
+  total_steps?: number
+  /** 确认后的学生步骤快照（「对照核对」左侧数据源；旧数据可能缺省） */
+  orig_steps?: OrigStep[]
   full_derivation_locked: boolean
   provenance: { question_id: string | null; source_type: 'bank' | 'model_solution' | 'official_web'; notice: string | null }
   /** T1：本题知识标签（确认时定稿） */
   knowledge_points?: string[]
+  /** 用户标记的错误步骤序号（1…N）；不参与判分 */
+  wrong_steps?: number[]
   meta: {
     model_trace: { role: string; model: string; ms: number }[]
     low_confidence: boolean
     /** 需求②：按学生自己的分步逐条判定（哪一步出错以此为准） */
     step_judgement?: StepAuditItem[]
+    warnings?: string[]
   }
   student_free_note?: string
 }

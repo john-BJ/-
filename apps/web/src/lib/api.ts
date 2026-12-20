@@ -328,6 +328,16 @@ export const api = {
       body: JSON.stringify({ note }),
     }),
 
+  /** 错误步骤标记（AI 步骤 1…N）：只改展示状态，不影响判分 */
+  setWrongSteps: (task_id: string, wrong_steps: number[]) =>
+    request<{ ok: boolean; task_id: string; wrong_steps: number[]; total_steps: number }>(
+      `/gradings/${task_id}/wrong-steps`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ wrong_steps }),
+      },
+    ),
+
   graph: (subject: 'math' | 'physics') => request<SubjectGraph>(`/bank/graph?subject=${subject}`),
 
   questions: (params: { topic?: string; limit?: number; offset?: number } = {}) => {

@@ -2,6 +2,59 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.0] - 2026-12-20
+
+基线 `0.6.7`（`294e9d7`）。本轮围绕「拍题识别与答案展示」完成三个模块：**不改判题语义**（判分规则、`first_error_step` 推导、复习调度不变），所有新增字段均为可选，旧 `db.json`、旧确认记录、旧题库题无需迁移即可正常启动与展示。
+
+### 模块一：AI 答案步骤切分（总步数前置 + 阶段分组）
+
+- `gateway/live.ts`：`liveReason` 提示词与 schema 要求模型先输出整数 `total_steps`，且 `nodes[]` 长度必须等于 `total_steps`；每个节点增加可选 `stage`（枚举：审题/转化/求解/检验）与 `summary`（白话概括，≤30 字，超长截断）。缺 `total_steps` 或长度不一致时按 502 `MODEL_BAD_OUTPUT` 拒绝并重试一次；导出纯函数 `parseReasonOutput` 供单测。
+- `modules/official/extract.ts`、`modules/official/index.ts`：官方页解析输出补 `total_steps`（取 `steps[]` 长度）与节点 `stage/summary`（无则置空）。
+- `types.ts`：`SolutionNode` 追加可选 `stage?: '审题' | '转化' | '求解' | '检验' | ''`、`summary?: string`；`StandardSolution` 追加 `total_steps?: number`；`GradeResult` 骨架项追加 `node_id/stage/summary/common_errors`，并保存 `total_steps` 与确认后的学生步骤快照 `orig_steps`。
+- 新增 `modules/steps/normalize.ts`（`normalizeNodes()` / `normalizeStandardSolution()`）：题库、官方抓取、模型自解三种来源统一适配——`node_id` 连续为 `n1…nN`、`depends_on` 引用重写、断链修复（无效引用移除，整条断链回退依赖上一步）、按依赖稳定拓扑排序、`total_steps` 恒等于节点数；修正记录写入 `LocateResult.meta.warnings` 并随批改带入 `GradeResult.meta.warnings`。`routes/flow.ts` 的 `ensureLocate`（含旧缓存）统一经过适配器。
+- `components/AiSolutionSteps.tsx` + `lib/solution.ts`：批改页骨架顶部固定显示「共 N 步 · 方法名」，N 恒等于渲染卡片数；步骤按 `stage` 分组（组头 + 连续编号 1…N），无 `stage` 的旧题回退单一「解答」组；每步展示「序号 + summary（无则 goal）+ `Tex(formula)`」，`common_errors` 折叠为步骤下方灰色小字（默认收起）；展示顺序固定 `depends_on` 拓扑序。
+- 题库既有 937 题不回填 `stage/summary`，运行时按空处理。
+
+### 模块二：拍题识别过程识别展示优化（默认人话 + 详情折叠）
+
+- `pages/RecognizeView.tsx`：审计所有渲染位，进度文案保持中文短语，不直接输出模型 trace / warnings / diff 原始对象。
+- `pages/ConfirmView.tsx`、`components/StepCard.tsx`：重排为两层结构。**默认层**按 `logical_steps`（无则 `steps`）渲染纯文本行「第 i 步：{text}」并用 `MathText/Tex` 渲染公式；被划掉内容（`removed_marks`）显示为删除线小字，不占主流程；低置信改为「待核对」徽标，不再展示原始小数。**详情层**每个步骤行右侧「▾ 详情」逐条独立展开，支持编辑 `text`（textarea）、`latex`（单行输入 + 实时 Tex 预览）、冲突候选展示与现有裁定按钮；学生未写步骤时默认层显示「未识别到手写步骤」，仍可手工添加步骤。
+- `store/useFlow.ts`：`EditableStep` 新增 UI 态字段 `expanded: boolean`（仅前端内存、不落库、提交前不重置）；新增 `toggleStepExpand(idx)` 与 `updateStep(idx, patch)`（patch 仅允许 `text/latex/included`）。
+- `pages/GradeView.tsx`、`components/AiSolutionSteps.tsx`：新增「对照核对」模式——左侧学生步骤（`orig_steps`，旧记录回退当前确认步骤）与右侧 AI 步骤左右并排、按序号对齐，数量不等各自独立滚动；超过 6 步折叠为「展开全部 N 步」。
+- `pages/MultiResultView.tsx`：多题卡片默认只显示子题题干与（选择题/填空题）答案解析，步骤切片、来源明细、知识点等统一收进「详情」层。
+- `components/Tex.tsx`：公式解析失败时统一显示原文并红字提示「公式格式有误」，不白屏；所有 LaTeX 仍只走 `Tex.tsx` 一条渲染路径。
+
+### 模块三：错误步骤自动标记（点击步骤 →「这步我错了」→ 红底同步）
+
+- `store/db.ts`：`GradingRec` 追加可选 `wrong_steps?: number[]`（存 AI 步骤序号 1…N，即 `node_id` 数字号）；`getGrading()` 完整回读新增字段；新增 `setWrongSteps()` 落盘。
+- 新增 `modules/wrong-steps.ts`（`normalizeWrongSteps()`）与 `PATCH /api/gradings/:task_id/wrong-steps`：校验 owner 一致、序号 ∈ `[1, total_steps]`、重复去重并升序；空数组合法表示清空；非法序号返回 400（`INVALID_WRONG_STEPS` / `WRONG_STEP_OUT_OF_RANGE`）；写入后 `repo.settle()` 持久化。
+- `routes/flow.ts`（`/api/gradings/:id`）、`routes/ledger.ts`（`/api/ledger/:id`）、`routes/records.ts`（`/api/records/:id`）返回 `wrong_steps`（旧记录缺省为空数组）。
+- `components/AiSolutionSteps.tsx`、`pages/GradeView.tsx`：步骤卡片可点击——点卡片空白处或「标记」按钮弹出轻量操作条（「这步我错了」/「取消标记」），点击已渲染 LaTeX 公式区不触发（保留选中文本）；已标记卡片使用 `.step-wrong` 深红 `#993C1D` 底 + 白字，右上角红色「错」徽标。
+- `store/useFlow.ts`：新增 `wrongSteps` 状态与 `toggleWrongStep(n)`（乐观更新 + 调接口，失败回滚并 toast）；确认新批改、刷新恢复、复做进入均同步标记。
+- `pages/LedgerDetailView.tsx`：复用 `AiSolutionSteps` 只读展示，红底标记与批改页同步且不可再点。
+- `pages/ReviewResultView.tsx`：复做/复习结果页继续显示上一轮被标错步（红底只读对照提示）。
+- `styles/app.css`：新增 `.step-wrong`、阶段分组、对照核对、详情行、toast 等样式。
+- 标记只改展示状态，不参与判分：`overall / primary_label / first_error_step` 不因标记变化；多题子题按各自 grading 的 `(task_id, sub_id)` 独立存储互不串。
+
+### Q1（默认方案）：`wrong_steps` 参与费曼追问
+
+- `modules/feynman/probe.ts`：`ensureProbes` 读取该题 `wrong_steps`，已有探针未覆盖被标步骤时补生成定向探针；`generate()` 将被标步骤的目标、公式、摘要、判据、错因及学生写法作为 `wrong_steps` 靶点写入生成上下文；模板兜底同样以首个被标步骤为目标并记录 `target_step`。
+- `modules/feynman/service.ts`、`routes/feynman.ts`：`startSession` 改为异步，存在 `wrong_steps` 时确保有针对被标步骤的追问；`listSessionProbes` 把被标步骤靶点探针排在前面。无标记时沿用现有生成逻辑。
+
+### 兼容性与约束
+
+- 新增字段全部可选；旧数据无 `stage/total_steps/wrong_steps/orig_steps` 时按空或 `nodes.length` 处理；`meta.warnings`、`orig_steps`、`wrong_steps` 均为追加字段，不删不改既有字段语义。
+- 答案查找顺序不变：题库指纹精确 → 题库相似 → 权威题源（`official`）→ 独立解题 agent；步骤切分只在最终输出阶段统一加工。
+- 题库 937 题基线文件与 `/api/bank/status` 计数未改动。
+
+### 验证
+
+- server `tsc --noEmit` ✅ / web `tsc --noEmit` ✅ / `vite build` ✅。
+- `tests/unit/*.test.ts`：**83/83** ✅（原 72 + 新增 11：`total_steps` 与 `nodes` 长度不符返回 `MODEL_BAD_OUTPUT`、缺 `total_steps` 拒绝、合法解析 `stage/summary`、`normalizeNodes()` 修复断链与拓扑重排、旧题兼容、官方抽取补字段、含 `stage` ≥2 分组、无 `stage` 回退单组、`normalizeWrongSteps` 越界/重复/非整数/空数组）。
+- `scripts/qa-multi.mjs`：**21/21** ✅；`scripts/qa-fixes.ts`：**37/37** ✅；`scripts/qa-full-loop.ts`：**8/8** ✅。
+- 新增 `scripts/qa-wrong-steps.mjs`：**32/32** ✅（去重排序、空数组清空、6 类非法输入 400、标记前后 `result` 逐字段一致、多题子题隔离、重启服务后 `/api/ledger/:id` 与 `/api/records/:id` 仍返回 `wrong_steps`、存在标记时费曼开启正常）。
+- UI 冒烟：本机 Edge 159 经 CDP 桌面（1440×1000）+ 手机（375×812）**29/29** ✅，覆盖：台账/费曼两轮、批改页「共 N 步」与卡片数一致、点击公式不触发标记、标记红底白字 + 「错」徽标、台账详情同步与只读、取消标记两处同步消失、对照核对两列、确认页默认层零 JSON/无英文字段名/无 conf 小数、详情逐条展开、非法 TeX 红字提示不白屏、编辑后提交 `/api/solutions/confirm` 载荷含修改后的 `text/latex`、桌面/手机无横向溢出无报错；另注入含 `stage` 数据验证显示「审题/转化/求解」3 个分组组头且仍为「共 3 步」。
+
 ## [0.6.7] - 2026-12-20
 
 基线 `0.6.0`（`a5aa960`）。本轮共 7 项能力：权威题源优先检索、多题自动识别与直接答案解析、模型按场景路由（功能一～三），以及识别期知识标签、费曼探针池、类似题推荐、高置信不足时联网补充（T1～T4）。

@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.6.7-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.7.0-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.6.7**（权威题源优先检索、多题识别与直接答案解析、模型场景路由、知识标签与类似题推荐；rdfz 宿主集成已拆分至独立仓库）
+**当前版本：V0.7.0**（AI 答案步骤切分与阶段分组、拍题识别展示优化、错误步骤自动标记；rdfz 宿主集成已拆分至独立仓库）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
@@ -49,11 +49,11 @@
 | 页内取景（B） | 触屏小屏可选通道 | `getUserMedia` + canvas 抓帧；能力不可用则隐藏；离开页面释放视频流 |
 | 设备适配 | 一套代码三档布局 | 断点 768/1024 + pointer + 触控点；手机底部操作条、44px 触控目标 |
 | ② 识别 | 双通道并行 + 多题切分 | 照片识别统一用智谱 GLM-5.3-Flash（印刷体 + 手写/多题）；自动切分多题并判定题型；选择题/填空题直接给出答案与解析（不展示解题过程）；解答题走步骤确认 |
-| ②b 确认 | 强制回显确认 | 服务端三重校验（`CONFIRM_REQUIRED` / `CONFLICT_UNRESOLVED` / `STALE_CONFIRM`） |
+| ②b 确认 | 强制回显确认（V0.7.0 两层结构） | 服务端三重校验（`CONFIRM_REQUIRED` / `CONFLICT_UNRESOLVED` / `STALE_CONFIRM`）；默认层只显示人话步骤「第 i 步：…」+ 公式渲染，涂改以删除线小字呈现；「▾ 详情」逐条展开可编辑明细（文字、LaTeX 实时预览、冲突裁定）；坏公式显示原文 + 红字「公式格式有误」，不白屏 |
 | ③ 定位 | 题库检索 + 权威题库优先 + 未命中自解 | 题干指纹精确命中优先；未命中按优先级逐站检索 10 个权威题库（学科网/菁优网/组卷网等，命中即停）；全部未命中才走通用检索与独立解题 agent；全程标注来源，不伪造 URL |
-| ④ 批改 | 答案 / 方法 / 3–7 步骨架 / 首错步 / 主标签 | 完整推导默认收起，确认后解锁；同批生成费曼追问（AI 优先、模板兜底，原文不下发） |
-| ⑤ 复习 | 艾宾浩斯 1/2/4/7/15/30 | 做错重置；复做复用「识别→确认」链路；节点级 `rule / verify / compare` 三档判题 |
-| ⑥ 费曼 | 固定 2 轮：同学提问 → 同点重讲 | 模板只填槽、术语闸门、四维评分；仅第 2 轮 `effective_verdict` 回写掌握态 |
+| ④ 批改 | 答案 / 方法 / 3–7 步骨架 / 首错步 / 主标签（V0.7.0 分组展示 + 错步标记） | 骨架顶部固定「共 N 步 · 方法」，按 `stage`（审题/转化/求解/检验）分组，每步「序号 + 白话摘要 + LaTeX」；支持「对照核对」左右并排学生步骤与 AI 步骤；点击步骤卡片空白处或「标记」→「这步我错了」→ 红底白字 + 「错」徽标，标记持久化并同步台账详情/复做，不参与判分；完整推导默认收起 |
+| ⑤ 复习 | 艾宾浩斯 1/2/4/7/15/30 | 做错重置；复做复用「识别→确认」链路；节点级 `rule / verify / compare` 三档判题；复做/复习时继续显示上一轮被标错步作为对照提示 |
+| ⑥ 费曼 | 固定 2 轮：同学提问 → 同点重讲 | 模板只填槽、术语闸门、四维评分；仅第 2 轮 `effective_verdict` 回写掌握态；存在 `wrong_steps` 时，被标步骤作为追问靶点直击错误点与关键思路 |
 | 知识标签（V0.6.7） | 识别期自动打标 | 受控词表 155 个规范标签（1007 别名）；识别完成即后台打标，确认页可删改（≤5 个），批改随记录落库；是类似题检索的唯一依据 |
 | 费曼探针池（V0.6.7） | 题目级追问预生成 | 识别期预生成不依赖具体错因的追问；首次批改的定向追问不足 3 条时自动从池补足；对话取题顺序 = 定向追问 → 探针池 → 模板 |
 | 类似题推荐（V0.6.7） | 按知识标签检索 | 标签交集 0.55 + 专题 0.15 + 难度 0.10 + 题干相似度 0.20 打分；题库高置信不足 3 条时调 DeepSeek-V4.1-Flash 联网补充，逐条标注来源与置信度（最高只到「中」） |
@@ -69,7 +69,20 @@
 
 **尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。
 
-## V0.6.7 本次变更
+## V0.7.0 本次变更
+
+基线 `0.6.7`（`294e9d7`），本轮围绕「拍题识别与答案展示」完成三个模块，**不动判题语义**（判分规则、`first_error_step` 推导、复习调度不变），所有新增字段均可选，旧 `db.json` / 旧确认记录 / 旧题库题可直接启动与展示。
+
+| 模块 | 落地 |
+|---|---|
+| 一、AI 答案步骤切分 | `SolutionNode` 新增可选 `stage`（审题/转化/求解/检验）与 `summary`（≤30 字），`StandardSolution` 新增 `total_steps`；`liveReason` 要求先声明 `total_steps` 且 `nodes` 长度必须一致，缺省或不一致按 502 `MODEL_BAD_OUTPUT` 拒绝并重试一次；官方页解析补 `total_steps` 与 `stage`；`routes/flow.ts` 的 `ensureLocate` 统一经 `modules/steps/normalize.ts` 的 `normalizeNodes()` 适配器（`node_id` 连续 `n1…nN`、修复断链 `depends_on`、拓扑排序、对齐 `total_steps`，修正记 `meta.warnings`）；批改页骨架顶部固定「共 N 步 · 方法」，按 `stage` 分组（旧题回退单一「解答」组），每步「序号 + 摘要/目标 + LaTeX」，`common_errors` 折叠灰字 |
+| 二、拍题识别展示优化 | 确认页改为两层：默认层只显示人话步骤行「第 i 步：{text}」+ 公式渲染，`removed_marks` 为删除线小字；「▾ 详情」逐条独立展开可编辑 `text/latex`（实时 Tex 预览）并保留冲突候选裁定；非法 TeX 显示原文 + 红字「公式格式有误」，不白屏；`useFlow` 增加 `EditableStep.expanded`、`toggleStepExpand()`、`updateStep()`；批改页新增「对照核对」模式（左学生步骤 `origSteps` / 右 AI 步骤并排，>6 步折叠为「展开全部 N 步」）；`RecognizeView` / `MultiResultView` 审计工程字段，模型耗时、步骤切片等统一收进「详情」折叠层；进度与步骤文案全中文 |
+| 三、错误步骤自动标记 | `GradingRec` 新增可选 `wrong_steps?: number[]`；新增 `PATCH /api/gradings/:task_id/wrong-steps`（校验 owner、序号 ∈ [1, total_steps]、去重排序，空数组清空并落盘）；`/api/gradings/:id`、`/api/ledger/:id`、`/api/records/:id` 返回 `wrong_steps`；批改页步骤卡片可点击弹操作条（「这步我错了」/「取消标记」），点击公式区不触发；已标记卡片 `.step-wrong` 深红 `#993C1D` 底 + 白字 + 右上角红色「错」徽标；`useFlow` 乐观更新、失败回滚并 toast；台账详情复用 `AiSolutionSteps` 只读同步、复做/复习保留上一轮红底对照；多题子题按各自 grading 独立 |
+| Q1（默认方案） | `wrong_steps` 参与费曼追问：`modules/feynman/probe.ts` 读取被标错步写入靶点上下文，存在标记时生成/优先使用针对被标步骤的追问；无标记时沿用原逻辑 |
+
+**回归结果**：server typecheck ✅ / web `tsc --noEmit` ✅ / `vite build` ✅ / `test:unit` 83/83 ✅（新增 11 条）/ `test:multi` 21/21 ✅ / `test:fixes` 37/37 ✅ / `test:full` 8/8 ✅ / `scripts/qa-wrong-steps.mjs` 32/32 ✅（含重启持久化）/ 桌面 + 手机 CDP UI 冒烟 29/29 ✅。
+
+## V0.6.7 变更回顾
 
 基线 `0.6.0`（`a5aa960`），本轮共 7 项能力落地，全部改动通过本地回归。
 
@@ -262,15 +275,17 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 │   │       ├── grade/          # 批改与步骤对齐
 │   │       ├── locate/         # 题目定位与未命中自解
 │   │       ├── merge/          # 双通道互校
-│   │       ├── modules/        # 等价判定、判题、费曼、OCR 适配
+│   │       ├── modules/        # 等价判定、判题、费曼、步骤归一化、OCR 适配
+│   │       │   ├── feynman/    # 追问生成/探针池、两轮会话评分
 │   │       │   ├── knowledge/  # 知识标签：受控词表归一化 + 识别期后台打标
+│   │       │   ├── steps/      # 逻辑分步、逐步判分、节点归一化（normalizeNodes）
 │   │       │   └── similar/    # 类似题：标签检索、联网补充、结果契约
 │   │       ├── routes/         # auth / flow / records / review / feynman / ledger / asr / models / meta / similar
 │   │       └── store/          # JSON 存储访问层（保持原同步接口）
 │   └── web/                    # React SPA
 │       ├── public/             # favicon、manifest、Service Worker
 │       └── src/
-│           ├── components/     # 图像框选、步骤卡、设置面板等
+│           ├── components/     # 图像框选、步骤卡、AI 步骤分组/对照核对（AiSolutionSteps）、设置面板等
 │           ├── features/       # 本轮迭代：capture（页内取景）/ responsive（布局分档）
 │           ├── pages/          # 登录 / 上传 / 识别 / 确认 / 批改 / 台账 / 复习 / 费曼 / 多题结果
 │           ├── store/          # 流程状态机
@@ -378,7 +393,7 @@ pnpm run test:bench     # 5000 条数据下的写入基准
 
 # V0.4.4 新增（均不需要模型密钥）
 pnpm run test:pdf       # PDF 归档：内容/合规/渲染/幂等/合订/越权/降级（20 条）
-pnpm run test:unit      # 纯函数单测：对齐、相似度、双通道合并、问句模板（7 条）
+pnpm run test:unit      # 单测：对齐、相似度、双通道合并、问句模板、节点归一化/展示分组/错步校验（83 条）
 pnpm run test:templates # 七类错因首问必须走首选模板且 ≤60 字（23 条）
 pnpm run test:symbols   # 8 道比较符写反的题：首错步与「符号错误」标签（8 条）
 pnpm run test:locate    # 题库满载后的定位命中（不依赖模型）
@@ -389,6 +404,9 @@ pnpm run test:bank      # 题库导入验收（需服务端 + ADMIN_TOKEN）
 pnpm run test:similar        # 类似题离线验收：标签召回、打分公式、自题排除
 pnpm run test:similar-online # 联网补充契约验收：触发条件、伪造 URL 丢弃、置信度封顶
 pnpm run test:multi          # 多题识别与直接答案解析
+
+# V0.7.0 新增（不需要模型密钥）
+pnpm run test:wrong-steps    # 错步标记：去重/越界 400/空数组清空/重启持久化/多题隔离/判分不变
 ```
 
 CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockfile → typecheck → build → check:secrets`；需要模型密钥的用例不在 CI 中运行。
@@ -419,6 +437,8 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 11. **不做自动纠偏**：投影/主轴类角度估计在真实照片上误判率高（实测把 0° 判成 10°），因此只做「去背景 + 居中」，摆正交给拍摄页旋转按钮；180° 不自动判断。
 12. **类似题的联网补充受检索源限制**：未配置 `SEARCH_PROVIDER=bing + SEARCH_KEY` 时只能抓搜索结果页 HTML，实测中文数学长句召回极差（返回百科等无关页），此时链路如实返回「未找到合格结果」而不是编题；推荐结果缓存 24h，联网失败 5 分钟内不重试。
 13. **知识标签依赖受控词表**：标签从 155 个规范标签中选取，题库原始标签有 1147 种写法（含大量一次性长句），已归一化但仍可能丢失细粒度区分；标签为空的题不进入类似题检索。
+14. **AI 步骤阶段由模型标注**：`stage/summary` 为可选字段，旧题库题不批量回填，运行时按「解答」单组展示；`summary` 超长会被截断至 30 字。
+15. **错步标记不参与判分**：`wrong_steps` 只影响展示与费曼追问靶点，`overall / primary_label / first_error_step` 不因标记变化。
 
 ## 文档
 
