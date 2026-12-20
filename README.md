@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.4.4-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.6.7-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.4.4**（V0.4.3 全部能力 + PDF 归档；rdfz 宿主集成已拆分至独立仓库）
+**当前版本：V0.6.7**（权威题源优先检索、多题识别与直接答案解析、模型场景路由、知识标签与类似题推荐；rdfz 宿主集成已拆分至独立仓库）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
