@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.7.0-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.7.8-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.7.0**（AI 答案步骤切分与阶段分组、拍题识别展示优化、错误步骤自动标记；rdfz 宿主集成已拆分至独立仓库）
+**当前版本：V0.7.8**（T4 方案 B：联网检索限定权威题库白名单 + 抓页抽取标准答案并逐字核验 + 同题多源答案冲突按站点优先级取舍；基于 V0.7.0 的 AI 答案步骤切分、拍题识别展示优化、错误步骤自动标记）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
@@ -68,6 +68,19 @@
 | PWA | 应用外壳缓存 | Service Worker 只缓存静态外壳，`/api` 一律绕过 |
 
 **尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。
+
+## V0.7.8 本次变更
+
+基线 `0.7.0`（`0615572`），T4「联网补充相似题」由「广撒网召回为零」改造为**方案 B：限权威题库 + 答案可逐字核验**。触发条件（C1/C2/C3）、阈值（`SIMILAR_HIGH_SCORE` / `SIMILAR_MIN_RESULTS`）、置信度封顶 medium、配额与 mock 硬拦逻辑**均未改动**。
+
+| 模块 | 落地 |
+|---|---|
+| 检索限定白名单 | `modules/similar/online.ts` 新增 `siteExpr()`：取 `AUTHORITATIVE_SITES` 优先级前 K 个站点主域名拼 `(site:zxxk.com OR site:jyeoo.com OR site:zujuan.com)` 插入首轮与标签兜底检索串；题面片段仍 ≤28 字，总长上限放宽到 160 字（标签检索 120 字） |
+| 白名单过滤 | 新增 `whitelistFilter()`：非白名单站点结果一律丢弃并计 `off_whitelist`，白名单站按站点优先级置顶，保留 ≤8 条；全被过滤光返回 `status=empty, error=no_whitelist_results`，不回退通用站点 |
+| 答案抽取 + 逐字核验 | `websearch-lite.ts` 导出 `fetchRawHtml`、新增 `extractPageText()`（去脚本样式等、解 HTML 实体、截 20000 字）；新增 `extractAnswers()`：并行度 3 抓页（1h 缓存），页面过短或含登录/验证特征判 `page_locked`，调 `similar_online` 角色按 `ANSWER_PROMPT` 只抽 `answer + quote`，`verifyVerbatim()` 要求 `quote` 为页面原文连续子串且 `answer` 出现在 `quote + 原文` 中；未通过按 `SIMILAR_ONLINE_REQUIRE_ANSWER` 丢弃（`no_answer`）或保留降为 low |
+| 冲突取舍 + 错误码 | 新增 `resolveAnswerConflicts()`：同题（trigram Jaccard ≥0.9）多源答案不同 → 逐字核验优先，其次站点优先级高者胜，落选写入 `answer_conflict` 并在 `confidence_reason` 记「答案冲突已按站点优先级取舍（保留 X，落选 Y）」；不做投票/平均/拼接/改写。全部候选不可核验 → `error=no_verifiable_answer`；`dropped` 扩展为 `{fabricated_url, duplicate, blacklist, off_whitelist, no_answer}` |
+| 前端展示 | 批改页类似题面板：联网项有 `answer` 时展示「答案」块（答案文本 + 原文片段折叠 + 答案来源链接），`verbatim_verified=false` 显示灰色「答案未能逐字核验」徽标；有 `answer_conflict` 时黄色摘要折叠显示落选来源与链接 |
+| 配置 / 测试 | `.env.example` 新增 `SIMILAR_ONLINE_SITE_LIMIT=3`、`SIMILAR_ONLINE_REQUIRE_ANSWER=1`；`tests/unit/similar-online.test.ts` 新增 10 例（共 92 例全绿）；`scripts/qa-similar-online.ts` 补充白名单过滤、页面文本、逐字核验 trace 与冲突取舍离线验收 |
 
 ## V0.7.0 本次变更
 
@@ -346,6 +359,8 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 | `SIMILAR_ONLINE_TIMEOUT_MS` | `20000` | 联网补充总超时 |
 | `SIMILAR_ONLINE_QUOTA_PER_HOUR` | `10` | 每人每小时联网补充次数上限 |
 | `SIMILAR_ONLINE_MODEL` | 空 | 留空 = 复用 `MODEL_DEEPSEEK`（DeepSeek-V4.1-Flash） |
+| `SIMILAR_ONLINE_SITE_LIMIT` | `3` | 方案 B：`site:` 限定取白名单前 K 个站点（学科网/菁优网/组卷网） |
+| `SIMILAR_ONLINE_REQUIRE_ANSWER` | `1` | 方案 B：抽不到逐字可核验答案时 `1`=丢弃（`no_answer`），`0`=保留但标记未核验、置信度降为 low |
 
 配置示例（本地演示模式，不调用模型）：
 
@@ -435,7 +450,7 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 9. **翻页造数**：`limit/offset/has_more` 已验证，502 条 × 26 页的端到端造数未执行。
 10. **识别耗时**：13 步手写结构化输出约 700–1300 token，供应商 25–40 tok/s，生成本身就要 20–50s；`fast` 档端到端 13.4s、`quality` 档 55–130s。流式首字实测 1.0s，但尚未实现 SSE 增量渲染，「5 秒出结果」目前只能靠流式做感知层。
 11. **不做自动纠偏**：投影/主轴类角度估计在真实照片上误判率高（实测把 0° 判成 10°），因此只做「去背景 + 居中」，摆正交给拍摄页旋转按钮；180° 不自动判断。
-12. **类似题的联网补充受检索源限制**：未配置 `SEARCH_PROVIDER=bing + SEARCH_KEY` 时只能抓搜索结果页 HTML，实测中文数学长句召回极差（返回百科等无关页），此时链路如实返回「未找到合格结果」而不是编题；推荐结果缓存 24h，联网失败 5 分钟内不重试。
+12. **类似题的联网补充受检索源与页面可见性限制（V0.7.8 方案 B）**：联网检索串用 `site:` 限定学科网/菁优网/组卷网等白名单站点，非白名单结果一律丢弃；命中页面还要抓页抽取标准答案并逐字核验，答案须在页面原文中逐字出现（`verbatim_verified`），否则默认丢弃（`SIMILAR_ONLINE_REQUIRE_ANSWER=1`）；多数题库页答案在登录墙后或由 JS 展开，可能落入 `page_locked` / `no_verifiable_answer`，此时如实返回「未找到合格结果」而不是编答案；推荐结果缓存 24h，联网失败 5 分钟内不重试。
 13. **知识标签依赖受控词表**：标签从 155 个规范标签中选取，题库原始标签有 1147 种写法（含大量一次性长句），已归一化但仍可能丢失细粒度区分；标签为空的题不进入类似题检索。
 14. **AI 步骤阶段由模型标注**：`stage/summary` 为可选字段，旧题库题不批量回填，运行时按「解答」单组展示；`summary` 超长会被截断至 30 字。
 15. **错步标记不参与判分**：`wrong_steps` 只影响展示与费曼追问靶点，`overall / primary_label / first_error_step` 不因标记变化。

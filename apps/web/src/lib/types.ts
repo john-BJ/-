@@ -155,6 +155,19 @@ export interface KnowledgeTagResult {
 
 /* --------------------------- T3/T4 类似题推荐 --------------------------- */
 export type SimilarConfidence = 'high' | 'medium' | 'low'
+export interface SimilarAnswer {
+  text: string
+  source_url: string
+  site: string
+  extracted_at: string
+  verbatim_verified: boolean
+  quote: string
+}
+export interface SimilarAnswerAlternative {
+  answer: string
+  source_url: string
+  site: string
+}
 export interface SimilarItem {
   id: string
   origin: 'bank' | 'online'
@@ -170,6 +183,8 @@ export interface SimilarItem {
   recommend_reason: string
   source: { type: 'self_bank' | 'web'; site: string | null; title: string | null; url: string | null; fetched_at: string | null; snippet?: string | null }
   verified: boolean
+  answer?: SimilarAnswer | null
+  answer_conflict?: SimilarAnswerAlternative[] | null
 }
 export interface SimilarFallback {
   triggered: boolean
@@ -180,7 +195,7 @@ export interface SimilarFallback {
   retrieval: string | null
   elapsed_ms: number
   added: number
-  dropped: { fabricated_url: number; duplicate: number; blacklist: number }
+  dropped: { fabricated_url: number; duplicate: number; blacklist: number; off_whitelist: number; no_answer: number }
   error: string | null
 }
 export interface SimilarResult {

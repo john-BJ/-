@@ -441,6 +441,60 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
                           来源：{it.source.site}
                         </a>
                       )}
+                      {it.origin === 'online' && it.answer && (
+                        <div style={{ marginTop: 6 }}>
+                          <div className="hint" style={{ lineHeight: 1.8 }}>
+                            答案：<strong>{it.answer.text || '（页面未给出可核验答案）'}</strong>
+                            {it.answer.verbatim_verified === false && (
+                              <>
+                                {' '}
+                                <Badge tone="neutral">答案未能逐字核验</Badge>
+                              </>
+                            )}
+                          </div>
+                          {it.answer.quote && (
+                            <details>
+                              <summary className="hint" style={{ cursor: 'pointer' }}>
+                                查看页面原文片段
+                              </summary>
+                              <div className="hint" style={{ marginTop: 4 }}>
+                                {it.answer.quote}
+                              </div>
+                            </details>
+                          )}
+                          <a
+                            className="hint"
+                            href={it.answer.source_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ textDecoration: 'underline' }}
+                          >
+                            答案来源：{it.answer.site}
+                          </a>
+                        </div>
+                      )}
+                      {it.origin === 'online' && it.answer_conflict && it.answer_conflict.length > 0 && (
+                        <details style={{ marginTop: 6 }}>
+                          <summary className="hint" style={{ cursor: 'pointer', color: 'var(--warn, #b7791f)' }}>
+                            其他来源答案不同，已按站点优先级保留本条，点击可查看落选来源
+                          </summary>
+                          <div className="stack" style={{ marginTop: 4 }}>
+                            {it.answer_conflict.map((a, j) => (
+                              <div key={j} className="hint">
+                                落选：{a.site} · {a.answer} ·{' '}
+                                <a
+                                  href={a.source_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ textDecoration: 'underline' }}
+                                >
+                                  来源
+                                </a>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
                   </div>
                 ))}

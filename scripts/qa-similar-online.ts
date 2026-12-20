@@ -5,12 +5,20 @@
  * 用法：pnpm exec tsx scripts/qa-similar-online.ts
  */
 import {
+  __resetAnswerPageCache,
   buildOnlineQuery,
   confidenceForOnlineScore,
+  extractAnswers,
   finalizeOnlineCandidates,
+  finalizeOnlineOutcome,
+  resolveAnswerConflicts,
+  siteExpr,
   triggerReasons,
+  whitelistFilter,
   type OnlineQuestion,
 } from '../apps/server/src/modules/similar/online'
+import { extractPageText } from '../apps/server/src/modules/similar/websearch-lite'
+import type { CallTrace } from '../apps/server/src/gateway'
 import type { SimilarItem } from '../apps/server/src/types'
 
 const Q: OnlineQuestion = {
@@ -112,7 +120,11 @@ check('置信度：score 满分仍为 medium（不得 high）', confidenceForOnl
 
 /* 5) 检索串 ≤100 字且不含额外字段 */
 const qstr = buildOnlineQuery({ stem_plain: Q.stem_plain.repeat(5), knowledge_points: Q.knowledge_points })
-check('检索串 ≤100 字且含标签与固定尾巴', qstr.length <= 100 && qstr.includes('"一元二次不等式"') && qstr.includes('相似题'))
+check(
+  '检索串 ≤160 字、含标签/固定尾巴/site 白名单表达式',
+  qstr.length <= 160 && qstr.includes('"一元二次不等式"') && qstr.includes('相似题') && qstr.includes(siteExpr()),
+  `len=${qstr.length} site=${siteExpr()}`,
+)
 
 /* 6) 契约校验器能抓违规（反向自检） */
 const fakeBad: SimilarItem[] = [{ ...ok.items[0], confidence: 'high' } as SimilarItem]
@@ -130,6 +142,106 @@ const dup = finalizeOnlineCandidates({
   bankItems: [],
 })
 check('黑名单与重复 URL 计数正确', dup.items.length === 1 && dup.dropped.blacklist === 1 && dup.dropped.duplicate === 1, JSON.stringify(dup.dropped))
+
+/* 8) 方案 B：白名单过滤 / 页面文本 / 答案逐字核验 / 冲突取舍（全部离线 fixture） */
+console.log('\n[方案 B] site 表达式：', siteExpr())
+const wl = whitelistFilter([
+  ...SEARCH,
+  { title: '百科', url: 'https://baike.baidu.com/item/x', snippet: '' },
+  { title: '第三方', url: 'https://example.com/q/1', snippet: '' },
+])
+check('白名单过滤：保留白名单、丢弃非白名单并计数', wl.kept.length === 2 && wl.offWhitelist === 2, `kept=${wl.kept.length} off_whitelist=${wl.offWhitelist}`)
+check('白名单过滤：结果按站点优先级置顶（学科网在组卷网前）', wl.kept[0]?.url === SEARCH[0].url, wl.kept.map((r) => r.url).join(' , '))
+
+const FILLER = '函数与方程的根在给定区间上的分布问题需要结合图象与代数变形进行综合分析'.repeat(22)
+const pageHtml = `<html><head><script>var T=1</script><style>.x{color:red}</style></head><body><p>${FILLER}</p><p>解析：由题意可知答案为 x=2。</p><p>${FILLER}</p></body></html>`
+const pageText = extractPageText(pageHtml)
+check('extractPageText：去脚本样式、无标签残留、长度 ≥800', pageText.length >= 800 && !/<(script|style|p)\b/i.test(pageText), `len=${pageText.length}`)
+
+const mkOnline = (url: string, stem: string, answer?: string): SimilarItem => {
+  const site = new URL(url).hostname.toLowerCase()
+  return {
+    id: 'web:qa' + site.length + '00000',
+    origin: 'online',
+    stem,
+    knowledge_points: ['分类讨论'],
+    shared_tags: ['分类讨论'],
+    topic: 'quadratic',
+    difficulty: null,
+    score: 0.65,
+    confidence: 'medium',
+    confidence_reason: `联网补充，未经题库互校；来源 ${site}`,
+    match_basis: [`web:${site}`],
+    recommend_reason: `检索到${site}上的相近题`,
+    source: { type: 'web', site, title: null, url, fetched_at: '2026-12-20T00:00:00.000Z', snippet: '' },
+    verified: false,
+    ...(answer
+      ? {
+          answer: {
+            text: answer,
+            source_url: url,
+            site,
+            extracted_at: '2026-12-20T00:00:00.000Z',
+            verbatim_verified: true,
+            quote: `答案：${answer}`,
+          },
+        }
+      : {}),
+  }
+}
+
+const trace: CallTrace[] = []
+__resetAnswerPageCache()
+const extracted = await extractAnswers(
+  [mkOnline('https://www.zxxk.com/soft/qa1.html', '题一'), mkOnline('https://www.jyeoo.com/math/qa2', '题二')],
+  trace,
+  {
+    requireAnswer: true,
+    now: () => '2026-12-20T00:00:00.000Z',
+    fetchPage: async () => ({ ok: true, status: 200, html: pageHtml }),
+    callModel: async ({ url }) =>
+      url.includes('zxxk')
+        ? { answer: 'x=2', quote: '由题意可知答案为 x=2。' }
+        : { answer: 'x=2', quote: '由题意可知，答案为 x=2' },
+  },
+)
+check(
+  '答案逐字核验：页面原文子串通过，改写 quote 被丢弃并计 no_answer',
+  extracted.items.length === 1 && extracted.droppedNoAnswer === 1 && extracted.items[0].answer?.verbatim_verified === true,
+  `verified=${extracted.items.length} dropped_no_answer=${extracted.droppedNoAnswer}`,
+)
+console.log('  · 答案核验 trace：', trace.map((t) => `${t.role}@${t.model}(${t.ms}ms)`).join(' | '))
+const a0 = extracted.items[0]?.answer
+check(
+  '答案字段：source_url=条目 URL、含 site/quote/extracted_at',
+  Boolean(a0 && a0.source_url === extracted.items[0].source.url && a0.site === 'www.zxxk.com' && a0.quote.length <= 200 && a0.extracted_at),
+  a0 ? `site=${a0.site} quote=${a0.quote}` : '无答案',
+)
+
+const conflictOut = resolveAnswerConflicts([
+  mkOnline('https://www.jyeoo.com/math/c1', '求最小值', '2'),
+  mkOnline('https://www.zxxk.com/soft/c2.html', '求最小值', '5'),
+])
+check(
+  '同题多源答案冲突：保留学科网，落选菁优记入 answer_conflict',
+  conflictOut.items.length === 1 &&
+    conflictOut.items[0].source.site === 'www.zxxk.com' &&
+    conflictOut.items[0].answer_conflict?.[0]?.site === 'www.jyeoo.com' &&
+    conflictOut.items[0].confidence_reason.includes('答案冲突已按站点优先级取舍'),
+  JSON.stringify(conflictOut.items[0]?.answer_conflict ?? []),
+)
+
+const emptyOut = finalizeOnlineOutcome({
+  finItems: [mkOnline('https://www.zxxk.com/soft/e1.html', '题三')],
+  finDropped: { fabricated_url: 0, duplicate: 0, blacklist: 0 },
+  offWhitelist: 1,
+  extracted: { items: [], droppedNoAnswer: 1 },
+})
+check(
+  '全部候选不可核验：status=empty、error=no_verifiable_answer、dropped 汇总 off_whitelist/no_answer',
+  emptyOut.status === 'empty' && emptyOut.error === 'no_verifiable_answer' && emptyOut.dropped.off_whitelist === 1 && emptyOut.dropped.no_answer === 1,
+  JSON.stringify({ status: emptyOut.status, error: emptyOut.error, dropped: emptyOut.dropped }),
+)
 
 console.log(`\n${failed === 0 ? '✓ 类似题联网补充契约验收通过' : `✗ 契约验收失败 ${failed} 项`}`)
 process.exit(failed === 0 ? 0 : 1)

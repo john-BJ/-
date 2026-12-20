@@ -206,6 +206,10 @@ export const env = {
       websearch: (str(process.env.SIMILAR_ONLINE_WEBSEARCH, 'auto') || 'auto') as 'auto' | 'api' | 'html' | 'off',
       /** 失败缓存（秒）：同一题失败后这段时间内不重试联网 */
       failCacheSec: Number(str(process.env.SIMILAR_ONLINE_FAIL_CACHE_SEC, '300')) || 300,
+      /** site: 限定使用的白名单站点数（取 AUTHORITATIVE_SITES 优先级前 K 个），默认 3 */
+      siteLimit: Math.max(1, Math.min(10, Number(str(process.env.SIMILAR_ONLINE_SITE_LIMIT, '3')) || 3)),
+      /** 抽不到可核验答案的联网项是否丢弃（1=丢弃，0=保留但标记未核验），默认 1 */
+      requireAnswer: str(process.env.SIMILAR_ONLINE_REQUIRE_ANSWER, '1') === '1',
     },
   },
 

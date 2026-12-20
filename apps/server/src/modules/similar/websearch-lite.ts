@@ -3,6 +3,7 @@ import type { CallTrace } from '../../gateway'
 import { logger } from '../../lib/logger'
 import { searchEvidence } from '../websearch'
 import { parseBingHtml } from '../official/search'
+import { decodeEntities } from '../official/http'
 
 /**
  * T4 的 web 取证层：给「联网补充相似题」拿候选网页。
@@ -26,7 +27,7 @@ function clip(s: string, max: number): string {
 
 
 /** 取原始 HTML（不超过 2MB），失败按 timeout/blocked/error 返回原因，不抛错 */
-async function fetchRawHtml(
+export async function fetchRawHtml(
   url: string,
   timeoutMs = Math.max(3000, Math.min(env.similar.online.timeoutMs, 12000)),
 ): Promise<{ ok: boolean; status: number; html: string; reason?: 'blocked' | 'timeout' | 'error' | 'empty' }> {
@@ -52,6 +53,18 @@ async function fetchRawHtml(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * 页面原文 → 可核验用纯文本：去 script/style/noscript/svg、去标签、解 HTML 实体、空白归一；截 20000 字。
+ * 复用 official/http 的 decodeEntities（不复制实体表实现）。
+ */
+export function extractPageText(html: string): string {
+  const stripped = String(html ?? '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+  return decodeEntities(stripped).replace(/\s+/g, ' ').trim().slice(0, 20000)
 }
 
 export async function searchWebLite(query: string, trace: CallTrace[] = []): Promise<WebSearchLiteOutcome> {

@@ -2,6 +2,34 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.8] - 2026-12-20
+
+基线 `0.7.0`（`0615572`）。T4「联网补充相似题」升级为**方案 B：限权威题库白名单检索 + 抓页抽取标准答案逐字核验 + 同题多源冲突取舍**；不改触发条件（C1/C2/C3）、阈值、置信度封顶 medium、配额与 mock 硬拦。
+
+### 新增配置
+
+- `SIMILAR_ONLINE_SITE_LIMIT`（默认 3）：`site:` 限定取 `AUTHORITATIVE_SITES` 优先级前 K 个站点。
+- `SIMILAR_ONLINE_REQUIRE_ANSWER`（默认 1）：1 = 抽不到逐字可核验答案的联网项丢弃并计 `no_answer`；0 = 保留但 `verbatim_verified=false` 且 `confidence=low`。
+
+### 检索与核验
+
+- `modules/similar/online.ts`
+  - 新增 `siteExpr()`：`(site:zxxk.com OR site:jyeoo.com OR site:zujuan.com)`；`buildOnlineQuery` / `buildTagOnlyQuery` 插入 site 表达式（题面片段仍 ≤28 字，总长上限 160 / 120 字）。
+  - 新增 `whitelistFilter()`：`siteOfUrl` 非白名单的检索结果丢弃并计 `off_whitelist`，白名单站按优先级置顶，保留 ≤8 条；全被过滤 → `status=empty, error=no_whitelist_results`。
+  - `ONLINE_PROMPT` 增加 `answer` 字段说明（仅 snippet 直接出现答案时填写；权威答案以抓页核验为准）。
+  - 新增 `extractAnswers()` / `verifyVerbatim()`：并行度 3 抓页（同 URL 进程内缓存 1h），文本 <800 字或前 1500 字命中登录/验证特征判 `page_locked`；模型只抽 `answer + quote`；`quote` 必须是页面原文连续子串且 `answer` 出现在 `quote + 原文` 中；不通过按 `requireAnswer` 丢弃（`no_answer`）或降级为 `low` + `verbatim_verified=false`。
+  - 新增 `resolveAnswerConflicts()`：同题（`trigramJaccard ≥ 0.9`）多源答案不同 → 逐字核验优先、站点优先级高者保留，落选记入 `answer_conflict`，`confidence_reason` 追加「答案冲突已按站点优先级取舍（保留 X，落选 Y）」；禁止投票/平均/拼接/改写。
+  - 新增 `finalizeOnlineOutcome()`：汇总 `dropped.off_whitelist / no_answer`；全部候选不可核验 → `error=no_verifiable_answer`。
+- `modules/similar/websearch-lite.ts`：导出 `fetchRawHtml`；新增 `extractPageText()`（去 script/style/noscript/svg 与标签、解 HTML 实体、空白归一、截 20000 字）。
+- `modules/similar/service.ts`：`fallbackOf()` 的 `dropped` 默认值补齐新计数（仅类型兼容）。
+- `types.ts`：新增 `SimilarAnswer`、`SimilarAnswerAlternative`、`SimilarDroppedCounts`；`SimilarItem` 增加可选 `answer` / `answer_conflict`；`SimilarFallback.dropped` 扩展。
+- `apps/web/src/lib/types.ts`、`pages/GradeView.tsx`：类似题面板展示答案块（答案文本 + 原文片段折叠 + 答案来源链接 + 未核验灰标）与冲突提示（折叠落选来源）。
+
+### 测试与验收
+
+- `tests/unit/similar-online.test.ts` 新增 10 例（siteExpr、查询串、白名单过滤、extractPageText、逐字核验、page_locked、冲突取舍、全部不可核验、dropped 计数）；全量单测 92/92 通过。
+- `scripts/qa-similar-online.ts` 补充方案 B 离线验收（白名单过滤计数、答案核验 trace、冲突取舍、错误码汇总）。
+
 ## [0.7.0] - 2026-12-20
 
 基线 `0.6.7`（`294e9d7`）。本轮围绕「拍题识别与答案展示」完成三个模块：**不改判题语义**（判分规则、`first_error_step` 推导、复习调度不变），所有新增字段均为可选，旧 `db.json`、旧确认记录、旧题库题无需迁移即可正常启动与展示。

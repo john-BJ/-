@@ -74,7 +74,7 @@ function fallbackOf(partial: Partial<SimilarFallback> = {}): SimilarFallback {
     retrieval: null,
     elapsed_ms: 0,
     added: 0,
-    dropped: { fabricated_url: 0, duplicate: 0, blacklist: 0 },
+    dropped: { fabricated_url: 0, duplicate: 0, blacklist: 0, off_whitelist: 0, no_answer: 0 },
     error: null,
     ...partial,
   }

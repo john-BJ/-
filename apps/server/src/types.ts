@@ -543,6 +543,36 @@ export interface SimilarItemSource {
   snippet?: string | null
 }
 
+/** 联网相似题页面上逐字核验过的标准答案（方案 B） */
+export interface SimilarAnswer {
+  /** 页面原文中逐字核验过的标准答案文本 */
+  text: string
+  /** 答案所在页面 URL（与 item.source.url 相同） */
+  source_url: string
+  site: string
+  /** ISO 时间 */
+  extracted_at: string
+  /** true = quote 是页面原文子串 */
+  verbatim_verified: boolean
+  /** 支撑该答案的页面逐字片段（用于前端展示与人工复核），≤200 字 */
+  quote: string
+}
+
+/** 同题多来源答案冲突时，落选方的答案记录 */
+export interface SimilarAnswerAlternative {
+  answer: string
+  source_url: string
+  site: string
+}
+
+export interface SimilarDroppedCounts {
+  fabricated_url: number
+  duplicate: number
+  blacklist: number
+  off_whitelist: number
+  no_answer: number
+}
+
 export interface SimilarItem {
   /** 题库项 = question_id；联网项 = web:+sha1(url).slice(0,10) */
   id: string
@@ -559,6 +589,10 @@ export interface SimilarItem {
   recommend_reason: string
   source: SimilarItemSource
   verified: boolean
+  /** 方案 B：从来源页逐字核验的标准答案（仅联网项可能带） */
+  answer?: SimilarAnswer | null
+  /** 方案 B：同题其他来源与此答案冲突时，落选来源记录 */
+  answer_conflict?: SimilarAnswerAlternative[] | null
 }
 
 export interface SimilarFallback {
@@ -570,7 +604,7 @@ export interface SimilarFallback {
   retrieval: string | null
   elapsed_ms: number
   added: number
-  dropped: { fabricated_url: number; duplicate: number; blacklist: number }
+  dropped: SimilarDroppedCounts
   error: string | null
 }
 
