@@ -1,7 +1,7 @@
 {
   "name": "cuoti-feynman-mvp",
   "private": true,
-  "version": "0.7.8",
+  "version": "0.8.0",
   "type": "module",
   "description": "错题本 × 费曼融合：拍照识别 → 强制确认 → 题库定位 → 首错步诊断 → 艾宾浩斯复习 → 费曼重讲",
   "workspaces": [

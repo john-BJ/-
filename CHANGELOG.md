@@ -2,6 +2,24 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.8.0] - 2026-12-20
+
+基线 `0.7.8`（`828d24a`）。本轮包含两项：**账号系统由邮箱改为本站账户名**，以及**费曼追问泄漏修复与相关性加固**（详见 `账号系统改造与费曼追问检查报告.md`）。
+
+### 账号系统：邮箱登录改为本站账户名登录
+
+- `store/db.ts`：`UserRec` 新增 `username`（旧邮箱字段仅作历史兼容）；启动时自动迁移旧账号（演示账号 → `demo123`，其他取邮箱 @ 前并清洗去重），迁移结果落盘；新增 `findUserByUsername` / `usernameTaken`，`createUser` 改收 `username`。
+- `auth.ts` + `lib/username.ts`：账户名规则 6–15 位中文/字母/数字/下划线（`usernameFormatError` 纯函数）；新增 `usernameAvailability()`；`register` 校验账户名合规、未被占用、两次密码一致（`INVALID_USERNAME` / `USERNAME_TAKEN` / `PASSWORD_MISMATCH`）；`login` 仅按账户名 + 密码（忽略大小写，错误统一「账户名或密码不正确」）。
+- `routes/auth.ts`：新增 `GET /api/auth/username-available?username=`；`POST /api/auth/register` 改收 `username + password + confirm_password`；`POST /api/auth/login` 改收 `username + password`；`PublicUser` / JWT / 导出 / 设置面板改为 `username`；协议文案同步。
+- `pages/LoginView.tsx`：进入站点保留「登录 / 注册」双入口；注册输入账户名后防抖自动查重（可用 / 已占用 / 不合规），两次密码输入与不一致提示；登录仅账户名 + 密码，无邮箱字段；注册成功后切回登录并预填账户名。
+
+### 费曼追问：隐藏泄漏修复与相关性加固
+
+- `modules/feynman/service.ts`：`submitRound` 返回的 `round` 抹空 `q_text`，修复 `/api/feynman/:id/answer` 响应泄漏追问原文的问题。
+- 新增 `modules/feynman/relevance.ts`：`isRelevantProbe` / `isValidProbeText`（与本题上下文共享 ≥2 二元片段、2–80 字、禁考官句式）；`probe.ts` 对 AI 追问与池补足探针加相关性闸门，模板缺失槽位不再伪造「直接代公式就行 / 把题里的条件换成换一个数」等泛化内容；`pool.ts` 题目级模板探针只用本题知识点或题面片段作锚点，两者皆无时不再生成。
+- `gateway/live.ts`：`feynman_probe` 提示词补充相关性硬规则（必须引用本题内容、禁止空泛套话与跑题）。
+- `modules/feynman/probe.ts`：被标错步定向探针去重改为「同文本 + 同靶点」才算重复；池补足过滤与本题无关的泛化探针。
+
 ## [0.7.8] - 2026-12-20
 
 基线 `0.7.0`（`0615572`）。T4「联网补充相似题」升级为**方案 B：限权威题库白名单检索 + 抓页抽取标准答案逐字核验 + 同题多源冲突取舍**；不改触发条件（C1/C2/C3）、阈值、置信度封顶 medium、配额与 mock 硬拦。

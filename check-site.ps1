@@ -13,9 +13,9 @@ try {
 }
 
 try {
-  $body = @{ email = 'demo@cuoti.local'; password = 'demo1234' } | ConvertTo-Json
+  $body = @{ username = 'demo123'; password = 'demo1234' } | ConvertTo-Json
   $login = Invoke-RestMethod "$base/api/auth/login" -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 10
-  Write-Host "演示账号登录 OK：$($login.user.email)" -ForegroundColor Green
+  Write-Host "演示账号登录 OK：$($login.user.username)" -ForegroundColor Green
 } catch {
   Write-Host "演示账号登录失败：$($_.Exception.Message)" -ForegroundColor Red
   if ($_.ErrorDetails.Message) { Write-Host $_.ErrorDetails.Message }

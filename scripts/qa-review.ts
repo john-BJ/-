@@ -78,7 +78,7 @@ async function poll(taskId: string) {
 async function createGrading() {
   const login = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234' }),
+    body: JSON.stringify({ username: 'demo123', password: 'demo1234' }),
   })
   token = login.data.access_token
 
@@ -139,7 +139,7 @@ async function main() {
   // 重新登录（token 版本随进程重启仍在文件里，可直接复用）
   const login = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234' }),
+    body: JSON.stringify({ username: 'demo123', password: 'demo1234' }),
   })
   token = login.data.access_token
 

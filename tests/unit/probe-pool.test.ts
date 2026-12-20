@@ -35,10 +35,22 @@ test('题目级模板探针：≥2 条、≤60 字、第一人称、含本题 ve
   assert.equal(new Set(rows.map((r) => r.probe_text)).size, rows.length)
 })
 
-test('题目级模板探针：无知识点时也有兜底（不抛错）', () => {
-  const rows = templatePoolProbes({ knowledgePoints: [] })
-  assert.ok(rows.length >= 2)
-  assert.ok(rows.every((r) => r.probe_text.length > 0))
+test('题目级模板探针：无知识点与题面时不生成泛化追问（宁缺不泛）', () => {
+  assert.deepEqual(templatePoolProbes({ knowledgePoints: [] }), [])
+  assert.deepEqual(templatePoolProbes({ knowledgePoints: [], stem: '   ' }), [])
+})
+
+test('题目级模板探针：只有题面时用题面片段作为具体锚点，且不含泛化套话', () => {
+  const stem = '已知函数 f(x)=x^2-2x+3，求在区间 [0,3] 上的最大值与最小值'
+  const rows = templatePoolProbes({ knowledgePoints: [], stem })
+  assert.ok(rows.length >= 2, `应至少 2 条，实际 ${rows.length}`)
+  assert.ok(rows.length <= 3)
+  const anchor = [...stem.replace(/\s+/g, '').replace(/[，。；：、,.!?！？（）()【】\[\]]/g, '')].slice(0, 18).join('')
+  for (const r of rows) {
+    assert.ok(r.probe_text.includes(anchor), `缺少本题锚点「${anchor}」：${r.probe_text}`)
+    assert.ok([...r.probe_text].length <= 60, `超 60 字：${r.probe_text}`)
+    assert.ok(!/这道题的关键一步|直接代公式就行|题里的条件|换一个数/.test(r.probe_text), `出现泛化套话：${r.probe_text}`)
+  }
 })
 
 test('批改补足：已有 1 条时最多补到 3 条，且优先不同类型', () => {

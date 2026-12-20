@@ -48,7 +48,7 @@ async function poll(taskId: string) {
 async function main() {
   const login = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234' }),
+    body: JSON.stringify({ username: 'demo123', password: 'demo1234' }),
   })
   if (login.status !== 200) throw new Error(`登录失败：${JSON.stringify(login.data)}`)
   token = login.data.access_token

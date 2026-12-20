@@ -65,7 +65,7 @@ const j = async (p, init = {}, auth = true) => {
 try {
   const up = await wait()
   check('server up', up)
-  const login = await j('/auth/login', { method: 'POST', body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234', consent: { terms_version: 'v1', accepted: true } }) }, false)
+  const login = await j('/auth/login', { method: 'POST', body: JSON.stringify({ username: 'demo123', password: 'demo1234', consent: { terms_version: 'v1', accepted: true } }) }, false)
   check('login', login.status === 200, String(login.status))
   token = login.data?.access_token
 

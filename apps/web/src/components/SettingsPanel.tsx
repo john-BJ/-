@@ -69,7 +69,7 @@ export function SettingsPanel({
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600 }}>{user.display_name}</div>
               <div className="hint mono" style={{ overflowWrap: 'anywhere' }}>
-                {user.email}
+                {user.username}
               </div>
             </div>
             <Badge tone="neutral">数据已隔离</Badge>

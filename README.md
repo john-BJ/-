@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.7.8-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.8.0-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.7.8**（T4 方案 B：联网检索限定权威题库白名单 + 抓页抽取标准答案并逐字核验 + 同题多源答案冲突按站点优先级取舍；基于 V0.7.0 的 AI 答案步骤切分、拍题识别展示优化、错误步骤自动标记）
+**当前版本：V0.8.0**（账号系统改为 6–15 位本站账户名注册/登录，注册自动查重、两次密码确认；费曼追问修复答案接口原文泄漏并加固与错因/题干/错步的相关性；基于 V0.7.8 的权威题库白名单检索与答案逐字核验）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
@@ -64,10 +64,21 @@
 | ⑦ PDF 归档 | 单题导出 / 勾选合订 | 服务端渲染 A4 归档：封面 + 错因统计 + 逐题（原图、步骤、首错步、骨架、推导、讲解结论、复习记录）；公式转 MathML，不依赖 KaTeX 字体；同内容按 `content_hash` 复用，不重复渲染 |
 | ⑮ 台账 | 三态 + 七类错因筛选 | 已掌握 / 待加强 / 未判定；支持复习、检验、详情联动 |
 | 语音 | 录音转写 | `MediaRecorder` ≤60s → ASR → 回填可编辑文本 |
-| 账号 | 邮箱注册登录 | scrypt 加盐、JWT + refresh；所有查询按 `owner_id` 隔离 |
+| 账号 | 账户名注册登录（6–15 位） | 注册需两次输入密码并自动检测账户名占用；登录仅账户名 + 密码（不再使用邮箱）；scrypt 加盐、JWT + refresh；所有查询按 `owner_id` 隔离 |
 | PWA | 应用外壳缓存 | Service Worker 只缓存静态外壳，`/api` 一律绕过 |
 
 **尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。
+
+## V0.8.0 本次变更
+
+基线 `0.7.8`（`828d24a`），两件事：**账号系统由邮箱改为本站账户名**；**费曼追问板块修复泄漏并加固相关性**。演示账号：`demo123 / demo1234`。
+
+| 模块 | 落地 |
+|---|---|
+| 账户名注册/登录 | 进入站点提供「登录」「注册」双入口；账户名 6–15 位（中文/字母/数字/下划线），输入完成防抖调 `GET /api/auth/username-available` 自动检测是否被占用（可用/已占用/格式不合规）；注册需两次输入密码且一致并勾选协议，`POST /api/auth/register` 收 `username + password + confirm_password`；`POST /api/auth/login` 仅账户名 + 密码（忽略大小写，不再要求邮箱），错误统一「账户名或密码不正确」；注册成功切回登录并预填账户名 |
+| 旧账号兼容 | `UserRec` 新增 `username`，`email` 仅作历史兼容字段；启动自动迁移旧账号（演示账号 → `demo123`，其余取邮箱 @ 前清洗为 6–15 位并去重）并落盘；`PublicUser` / JWT / 导出 / 协议文案 / 设置面板统一改为 `username` |
+| 费曼追问修复 | `submitRound` 返回的 `round` 抹空 `q_text`，修复 `POST /api/feynman/:id/answer` 响应泄漏追问原文；新增 `modules/feynman/relevance.ts`（`isRelevantProbe` / `isValidProbeText`）：追问须与本题题干/公式/学生写法/错因/知识点共享 ≥2 二元片段、2–80 字、禁「请解释/请说明」类考官句式；`probe.ts` / `pool.ts` 对 AI 生成与池补足探针加相关性闸门，不再伪造「换一个数」等泛化追问；定向探针去重改为「同文本 + 同靶点」；`gateway/live.ts` 提示词补相关性硬规则与 `wrong_steps` 靶点 |
+| 测试与验收 | 新增 `tests/unit/account-feynman.test.ts`（7 例）；全量单测 100/100；回归脚本改为账户名登录并全绿（`qa-fixes` 41/41、`qa-full-loop` 8/8、`qa-review`、`qa-multi` 21/21、`qa-wrong-steps` 32/32、`e2e-users`、`qa-identity`、`test:similar-online`、构建与 UI 冒烟）；详见 `账号系统改造与费曼追问检查报告.md` |
 
 ## V0.7.8 本次变更
 
@@ -204,7 +215,7 @@ pnpm run dev            # 前端 5173 + BFF 8790
 打开 <http://localhost:5173>，使用演示账号：
 
 ```
-demo@cuoti.local / demo1234
+demo123 / demo1234
 ```
 
 生产模式（单进程同时托管 API 与前端）：

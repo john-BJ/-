@@ -41,11 +41,11 @@ async function main() {
 
   if (mode === 'jwt') {
     console.log('\n== JWT 解析规则 ==')
-    const email = `identity-${Date.now()}@test.local`
-    const created = repo.createUser({ email, display_name: '身份测试', password: 'pass1234' })
+    const uname = `identity_${String(Date.now()).slice(-6)}`
+    const created = repo.createUser({ username: uname, display_name: '身份测试', password: 'pass1234' })
     const user: PublicUser = {
       user_id: created.user_id,
-      email: created.email,
+      username: created.username,
       display_name: created.display_name,
     }
     const auth = await import('../apps/server/src/auth')
@@ -83,7 +83,7 @@ async function main() {
     resolve(req) {
       const h = (req as never as { headers: Record<string, string> }).headers
       seen.push(String(h['x-student-id'] ?? ''))
-      return { user_id: 'platform:["student","s1","st1"]', email: '', display_name: '宿主学生' }
+      return { user_id: 'platform:["student","s1","st1"]', username: 'host_student', display_name: '宿主学生' }
     },
   })
   check('替换后 provider 名称生效', identityProvider().name === 'stub')

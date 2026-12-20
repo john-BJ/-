@@ -26,7 +26,7 @@ export class ApiError extends Error {
 
 export interface PublicUser {
   user_id: string
-  email: string
+  username: string
   display_name: string
 }
 
@@ -121,15 +121,26 @@ async function tryRefresh(): Promise<boolean> {
   }
 }
 
+/** 账户名格式：6–15 位中文、字母、数字或下划线（与服务端一致） */
+export const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{6,15}$/
+
+export interface UsernameCheck {
+  username: string
+  valid: boolean
+  available: boolean
+  reason: string | null
+}
+
+/** 登录：仅账户名 + 密码（不要求邮箱） */
 export async function loginWithPassword(
-  email: string,
+  username: string,
   password: string,
   consent?: { terms_version: string; accepted: boolean },
 ): Promise<PublicUser & { terms?: TermsState }> {
   const res = await fetch(apiPath('/api/auth/login'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password, consent }),
+    body: JSON.stringify({ username, password, consent }),
   })
   if (!res.ok) throw await parseError(res)
   const data = await res.json()
@@ -137,23 +148,38 @@ export async function loginWithPassword(
   return { ...user, terms: data.terms as TermsState | undefined }
 }
 
+/** 注册：账户名 + 两次密码；仅在账户名合规、未被占用且两次密码一致时成功 */
 export async function registerAccount(
-  email: string,
+  username: string,
   password: string,
+  confirmPassword: string,
   display_name: string,
   consent?: { terms_version: string; accepted: boolean },
-): Promise<{ pending: boolean; message: string }> {
+): Promise<{ ok: boolean; username: string; message: string }> {
   const res = await fetch(apiPath('/api/auth/register'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password, display_name, consent }),
+    body: JSON.stringify({
+      username,
+      password,
+      confirm_password: confirmPassword,
+      display_name,
+      consent,
+    }),
   })
   if (!res.ok) throw await parseError(res)
-  return (await res.json()) as { pending: boolean; message: string }
+  return (await res.json()) as { ok: boolean; username: string; message: string }
+}
+
+/** 注册页自动检测账户名是否已被占用 */
+export async function checkUsername(username: string): Promise<UsernameCheck> {
+  const res = await fetch(apiPath(`/api/auth/username-available?username=${encodeURIComponent(username)}`))
+  if (!res.ok) throw await parseError(res)
+  return (await res.json()) as UsernameCheck
 }
 
 export async function loginDemo(): Promise<PublicUser> {
-  return loginWithPassword('demo@cuoti.local', 'demo1234')
+  return loginWithPassword('demo123', 'demo1234')
 }
 
 /**

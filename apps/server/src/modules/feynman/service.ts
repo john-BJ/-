@@ -94,14 +94,16 @@ function buildSlots(ctx: Ctx, extra: Partial<TemplateSlots> = {}): TemplateSlots
   const el = ctx.grading.error_localization
   const node = ctx.node
   const mutation = node?.mutation_candidates?.[0]
+  const stemGoal = String(ctx.stem ?? '').replace(/\s+/g, '').slice(0, 22)
   return normalizeSlots({
-    goal: node?.goal ?? ctx.grading.skeleton[0]?.goal ?? '这道题的关键一步',
+    goal: node?.goal || ctx.grading.skeleton[0]?.goal || el.expected_action || el.expected_formula || stemGoal,
     formula: node?.formula ?? ctx.grading.skeleton[0]?.formula ?? '',
     student_action: el.student_action || el.step_text || '',
     expected_action: el.expected_action || '',
+    // 缺失时留空：不生成「把题里的条件换成换一个数」这类与本题无关的泛化追问
     misconception: node?.misconceptions?.[0]?.claim ?? '',
-    mutation_from: mutation?.from ?? '题里的条件',
-    mutation_to: mutation?.to ?? '换一个数',
+    mutation_from: mutation?.from ?? '',
+    mutation_to: mutation?.to ?? '',
     answer: ctx.grading.answer_latex,
     ...extra,
   })
@@ -419,7 +421,7 @@ export async function submitRound(
     })
     repo.updateSession(sessionId, { rounds_done: 1, state: 'reviewing' })
     const fresh1 = repo.listRounds(sessionId).find((r) => r.round_id === round.round_id)!
-    return { ...getSessionView(ownerId, sessionId), round: fresh1, jargon_flag: jargonFlag, patched: false, state_after: 'reviewing' }
+    return { ...getSessionView(ownerId, sessionId), round: maskRound(fresh1), jargon_flag: jargonFlag, patched: false, state_after: 'reviewing' }
   }
 
   return finishSession(ownerId, sessionId, answer, jargonFlag)
@@ -505,5 +507,10 @@ function finishSession(
 
   const view = getSessionView(ownerId, sessionId)
   const fresh = repo.listRounds(sessionId).find((r) => r.round_id === last.round_id)!
-  return { ...view, round: fresh, jargon_flag: lastJargon, patched, state_after: state }
+  return { ...view, round: maskRound(fresh), jargon_flag: lastJargon, patched, state_after: state }
+}
+
+/** C1：追问原文只存台账，任何下发给前端的轮次都必须抹掉 q_text */
+function maskRound(r: FeynmanRoundRec): FeynmanRoundRec {
+  return { ...r, q_text: '' }
 }

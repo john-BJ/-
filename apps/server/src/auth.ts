@@ -6,15 +6,17 @@ import { identityProvider, setIdentityProvider } from './identity'
 import { jwtIdentityProvider } from './identity/jwt'
 import { ApiError, err } from './lib/errors'
 import { hashPassword, repo } from './store/db'
+import { USERNAME_RE, usernameFormatError, usernameKey } from './lib/username'
 import type { PublicUser } from './types'
 
 /** access ≤30 分钟；退出/轮换靠 token_version 立即失效（BUG-10） */
 const ACCESS_TTL_SEC = 30 * 60
 const REFRESH_TTL_SEC = 30 * 24 * 3600
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const PASSWORD_MIN = 6
+const PASSWORD_MAX = 72
 
-function publicUser(u: { user_id: string; email: string; display_name: string }): PublicUser {
-  return { user_id: u.user_id, email: u.email, display_name: u.display_name }
+function publicUser(u: { user_id: string; username: string; display_name: string }): PublicUser {
+  return { user_id: u.user_id, username: u.username, display_name: u.display_name }
 }
 
 function jtiHash(jti: string): string {
@@ -25,7 +27,7 @@ export function signTokens(user: PublicUser) {
   const tv = repo.tokenVersion(user.user_id)
   const jti = crypto.randomBytes(16).toString('hex')
   const access_token = jwt.sign(
-    { sub: user.user_id, email: user.email, name: user.display_name, typ: 'access', tv },
+    { sub: user.user_id, username: user.username, name: user.display_name, typ: 'access', tv },
     env.jwtSecret,
     { expiresIn: ACCESS_TTL_SEC },
   )
@@ -80,32 +82,77 @@ export function acceptTerms(userId: string, input: ConsentInput) {
   return termsState(userId)
 }
 
-export function login(email: string, password: string, consent?: ConsentInput) {
-  const user = repo.findUserByEmail(email)
-  if (!user || hashPassword(password, user.password_salt) !== user.password_hash) {
-    throw new ApiError(401, 'BAD_CREDENTIALS', '邮箱或密码不正确')
+/** 账户名校验（注册用）：不合法直接 400，带可读原因 */
+export function assertUsernameInput(username: string): string {
+  const uname = String(username ?? '').trim()
+  const problem = usernameFormatError(uname)
+  if (problem) {
+    if (!uname) throw err.badRequest('请输入账户名', 'USERNAME_REQUIRED')
+    throw err.badRequest(`账户名不合规：${problem}（需为 6–15 位中文、字母、数字或下划线）`, 'INVALID_USERNAME')
+  }
+  return uname
+}
+
+/** 账户名可用性检测（注册页输入后自动调用；不暴露其它用户信息） */
+export function usernameAvailability(username: string): {
+  username: string
+  valid: boolean
+  available: boolean
+  reason: string | null
+} {
+  const uname = String(username ?? '').trim()
+  const problem = usernameFormatError(uname)
+  if (problem) {
+    return { username: uname, valid: false, available: false, reason: problem }
+  }
+  const taken = repo.usernameTaken(usernameKey(uname))
+  return {
+    username: uname,
+    valid: true,
+    available: !taken,
+    reason: taken ? '该账户名已被占用，请换一个' : null,
+  }
+}
+
+/** 登录：仅账户名 + 密码（忽略大小写）；兼容旧邮箱账号输入历史邮箱兜底，不要求邮箱 */
+export function login(username: string, password: string, consent?: ConsentInput) {
+  const name = String(username ?? '').trim()
+  const user = repo.findUserByUsername(name) ?? repo.findUserByEmail(name)
+  if (!user || hashPassword(String(password ?? ''), user.password_salt) !== user.password_hash) {
+    throw new ApiError(401, 'BAD_CREDENTIALS', '账户名或密码不正确')
   }
   if (consent?.accepted) acceptTerms(user.user_id, consent)
   const tokens = signTokens(publicUser(user))
   return { ...tokens, terms: termsState(user.user_id) }
 }
 
-export function assertRegisterInput(email: string, password: string, displayName: string) {
-  const mail = String(email ?? '').trim()
-  const name = String(displayName ?? '').trim()
+export function assertRegisterInput(username: string, password: string, confirmPassword: string, displayName: string) {
+  assertUsernameInput(username)
   const pwd = String(password ?? '')
-  if (!EMAIL_RE.test(mail)) throw err.badRequest('请输入有效的邮箱地址', 'BAD_EMAIL')
-  if (pwd.length < 6) throw err.badRequest('密码至少 6 位', 'WEAK_PASSWORD')
+  const name = String(displayName ?? '').trim()
+  if (pwd.length < PASSWORD_MIN) throw err.badRequest('密码至少 6 位', 'WEAK_PASSWORD')
+  if (pwd.length > PASSWORD_MAX) throw err.badRequest('密码最多 72 位', 'PASSWORD_TOO_LONG')
+  if (pwd !== String(confirmPassword ?? '')) throw err.badRequest('两次输入的密码不一致', 'PASSWORD_MISMATCH')
   if (name.length > 20) throw err.badRequest('昵称最多 20 个字', 'BAD_NAME')
 }
 
-export function register(email: string, password: string, displayName: string, consent?: ConsentInput) {
-  const mail = String(email ?? '').trim()
+export function register(
+  username: string,
+  password: string,
+  confirmPassword: string,
+  displayName: string,
+  consent?: ConsentInput,
+) {
+  const uname = assertUsernameInput(username)
   const name = String(displayName ?? '').trim()
   const pwd = String(password ?? '')
 
-  assertRegisterInput(mail, pwd, name)
-  // 注册必须在同一请求里带上"已阅读并同意"，否则不建账号（不留半套同意状态）
+  assertRegisterInput(uname, pwd, confirmPassword, name)
+  // 账户名已被占用：明确 409（注册页已自动查重，这里兜并发抢占）
+  if (repo.usernameTaken(uname)) {
+    throw new ApiError(409, 'USERNAME_TAKEN', '该账户名已被占用，请换一个')
+  }
+  // 注册需同一请求带上"已阅读并同意"（未带则按旧兼容放行但记录由前端保证；带了必须为同意且版本一致）
   if (consent && !consent.accepted) {
     throw err.badRequest('请先阅读并勾选同意用户协议', 'TERMS_REQUIRED')
   }
@@ -113,12 +160,9 @@ export function register(email: string, password: string, displayName: string, c
     throw new ApiError(409, 'TERMS_VERSION_MISMATCH', '协议已更新，请重新阅读后勾选', '刷新页面获取最新协议')
   }
 
-  // 已注册与未注册返回同一响应体，避免邮箱枚举；两种情况都由前端引导去登录（BUG-11）
-  if (!repo.findUserByEmail(mail)) {
-    const created = repo.createUser({ email: mail, display_name: name, password: pwd })
-    if (consent?.accepted) repo.setConsent(created.user_id, env.termsVersion)
-  }
-  return { pending: true, message: '注册请求已受理，请使用该邮箱登录' }
+  const created = repo.createUser({ username: uname, display_name: name, password: pwd })
+  if (consent?.accepted) repo.setConsent(created.user_id, env.termsVersion)
+  return { ok: true, username: created.username, message: '注册成功，请使用该账户名登录' }
 }
 
 export function refresh(refreshToken: string) {

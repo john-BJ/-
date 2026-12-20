@@ -41,49 +41,54 @@ async function poll(taskId: string, token: string) {
 }
 
 async function main() {
-  const stamp = Date.now()
-  const mailA = `alice.${stamp}@test.local`
-  const mailB = `bob.${stamp}@test.local`
+  const stamp = String(Date.now()).slice(-6)
+  const nameA = `alice_${stamp}`
+  const nameB = `bob_${stamp}`
 
-  // ---- 注册（BUG-11：注册只受理，不自动登录；已注册与未注册响应一致）----
+  // ---- 注册（账户名制：6–15 位；两次密码一致；已被占用拒绝）----
   const a = await j('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: mailA, password: 'pass1234', display_name: 'Alice' }),
+    body: JSON.stringify({ username: nameA, password: 'pass1234', confirm_password: 'pass1234', display_name: 'Alice' }),
   })
-  check('A 注册被受理', a.status === 200 && a.data.pending === true, JSON.stringify(a.data))
+  check('A 注册成功', a.status === 200 && a.data.ok === true && a.data.username === nameA, JSON.stringify(a.data))
 
   const dup = await j('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: mailA, password: 'pass1234', display_name: 'Alice2' }),
+    body: JSON.stringify({ username: nameA, password: 'pass1234', confirm_password: 'pass1234', display_name: 'Alice2' }),
   })
-  check(
-    '重复注册响应不可区分',
-    dup.status === a.status && JSON.stringify(dup.data) === JSON.stringify(a.data),
-    JSON.stringify(dup.data),
-  )
+  check('重复账户名注册被拒(409 USERNAME_TAKEN)', dup.status === 409 && dup.data.error?.code === 'USERNAME_TAKEN', JSON.stringify(dup.data))
 
   const weak = await j('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: `weak.${stamp}@test.local`, password: '123', display_name: 'W' }),
+    body: JSON.stringify({ username: `weak_${stamp}`, password: '123', confirm_password: '123', display_name: 'W' }),
   })
   check('弱密码被拒绝(400)', weak.status === 400 && weak.data.error.code === 'WEAK_PASSWORD')
 
   const b = await j('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: mailB, password: 'pass1234', display_name: 'Bob' }),
+    body: JSON.stringify({ username: nameB, password: 'pass1234', confirm_password: 'pass1234', display_name: 'Bob' }),
   })
-  check('B 注册被受理', b.status === 200 && b.data.pending === true)
+  check('B 注册成功', b.status === 200 && b.data.ok === true)
+
+  // 账户名可用性检测：已占用 / 可用 / 不合规
+  const chkTaken = await j(`/auth/username-available?username=${encodeURIComponent(nameA)}`, {}, false)
+  check('查重：已占用 available=false', chkTaken.status === 200 && chkTaken.data.valid === true && chkTaken.data.available === false)
+  const chkFree = await j(`/auth/username-available?username=${encodeURIComponent(`free_${stamp}`)}`, {}, false)
+  check('查重：未占用 available=true', chkFree.status === 200 && chkFree.data.available === true)
+  const chkBad = await j('/auth/username-available?username=ab', {}, false)
+  check('查重：不合规 valid=false', chkBad.status === 200 && chkBad.data.valid === false)
 
   const loginA = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: mailA, password: 'pass1234' }),
+    body: JSON.stringify({ username: nameA, password: 'pass1234' }),
   })
   const loginB = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: mailB, password: 'pass1234' }),
+    body: JSON.stringify({ username: nameB, password: 'pass1234' }),
   })
   check('A 注册后可登录', loginA.status === 200, JSON.stringify(loginA.data))
   check('B 注册后可登录', loginB.status === 200, JSON.stringify(loginB.data))
+  check('登录响应 public user 含 username 而非 email', loginA.data.user?.username === nameA && loginA.data.user?.email === undefined, JSON.stringify(loginA.data.user))
   check(
     'A 拿到独立 user_id',
     typeof loginA.data.user?.user_id === 'string' && loginA.data.user.user_id !== 'u_demo',
@@ -158,14 +163,14 @@ async function main() {
   // ---- A 重新登录 ----
   const relogin = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: mailA, password: 'pass1234' }),
+    body: JSON.stringify({ username: nameA, password: 'pass1234' }),
   })
   check('A 重新登录成功', relogin.status === 200)
   const again = await j('/records', {}, relogin.data.access_token)
   check('A 重新登录后记录仍在', again.data.total >= 1)
 
   const me = await j('/auth/me', {}, tokenA)
-  check('/auth/me 返回正确账号', me.data.user.email === mailA)
+  check('/auth/me 返回正确账号', me.data.user.username === nameA)
 
   console.log(failed === 0 ? '\n✓ 多用户与隔离断言全部通过' : `\n✗ ${failed} 条断言失败`)
   process.exit(failed === 0 ? 0 : 1)

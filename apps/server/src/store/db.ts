@@ -11,7 +11,10 @@ import type { ConfirmedSolution, DirectAnswerRec, GradeResult, LocateResult, Rec
 
 export interface UserRec {
   user_id: string
-  email: string
+  /** 本站账户名（登录用；6–15 位字母/数字/下划线/中文；旧邮箱账号迁移时自动生成） */
+  username: string
+  /** 历史字段：邮箱仅保留兼容旧数据，已不作为登录入口 */
+  email?: string
   display_name: string
   password_hash: string
   password_salt: string
@@ -316,6 +319,24 @@ export interface SimilarRecommendationRec {
   online_failed_until?: string | null
 }
 
+const USERNAME_ALLOWED = /[^A-Za-z0-9_\u4e00-\u9fa5]/g
+
+function deriveLegacyUsername(u: { user_id?: string; email?: string }, used: Set<string>): string {
+  const email = String(u.email ?? '').trim()
+  const special = u.user_id === 'u_demo' || email.toLowerCase() === 'demo@cuoti.local'
+  let base = special
+    ? 'demo123'
+    : (email.includes('@') ? email.split('@')[0] : email).replace(USERNAME_ALLOWED, '').slice(0, 15) || `user_${String(u.user_id ?? '').slice(-6)}`
+  if (!base) base = `user_${String(u.user_id ?? '').slice(-6)}`
+  let candidate = base
+  let n = 2
+  while (used.has(candidate.toLowerCase())) {
+    const suffix = String(n++)
+    candidate = `${base.slice(0, Math.max(1, 15 - suffix.length))}${suffix}`
+  }
+  return candidate
+}
+
 /* --------------------------------- 数据库 --------------------------------- */
 
 class Repo {
@@ -345,6 +366,25 @@ class Repo {
     this.acquireLock()
     this.data = this.load()
     this.replayJournal()
+    this.migrateUsernames()
+  }
+
+  /**
+   * 旧数据迁移：为没有 username 的历史用户（原邮箱注册）派生账户名。
+   * 规则：演示账号 → demo123；其他 → 邮箱 @ 前部分（清洗为允许字符，重名追加数字后缀）。
+   */
+  private migrateUsernames() {
+    const users: UserRec[] = Array.isArray(this.data.users) ? this.data.users : []
+    const used = new Set<string>()
+    for (const u of users) if (typeof u.username === 'string' && u.username.trim()) used.add(u.username.trim().toLowerCase())
+    let changed = false
+    for (const u of users) {
+      if (typeof u.username === 'string' && u.username.trim()) continue
+      u.username = deriveLegacyUsername(u, used)
+      used.add(u.username.toLowerCase())
+      changed = true
+    }
+    if (changed) this.tx(() => {})
   }
 
   /** 单实例进程锁：同一 DATA_DIR 只允许一个进程（BUG-06） */
@@ -573,30 +613,46 @@ class Repo {
   /* -------------------------------- 用户 -------------------------------- */
 
   seedDemoUser(): UserRec {
-    const existing = this.findUserByEmail('demo@cuoti.local')
+    const existing = this.findUserByUsername('demo123')
     if (existing) return existing
     return this.createUser({
-      email: 'demo@cuoti.local',
+      username: 'demo123',
       display_name: '演示同学',
       password: 'demo1234',
       user_id: 'u_demo',
     })
   }
 
+  /** 按账户名查找（忽略大小写与首尾空白） */
+  findUserByUsername(username: string): UserRec | undefined {
+    const key = String(username ?? '').trim().toLowerCase()
+    if (!key) return undefined
+    return this.data.users.find((u: UserRec) => String(u.username ?? '').trim().toLowerCase() === key)
+  }
+
+  /** 账户名是否已被占用（忽略大小写） */
+  usernameTaken(username: string): boolean {
+    return Boolean(this.findUserByUsername(username))
+  }
+
+  /** 历史兼容：旧邮箱匹配（仅用于旧账号登录兜底，不再作为注册/登录入口） */
   findUserByEmail(email: string): UserRec | undefined {
-    return this.data.users.find((u: UserRec) => u.email.toLowerCase() === email.toLowerCase())
+    const key = String(email ?? '').trim().toLowerCase()
+    if (!key) return undefined
+    return this.data.users.find((u: UserRec) => String(u.email ?? '').trim().toLowerCase() === key)
   }
 
   findUserById(id: string): UserRec | undefined {
     return this.byId(this.data.users, 'user_id', id)
   }
 
-  createUser(input: { email: string; display_name: string; password: string; user_id?: string }): UserRec {
+  createUser(input: { username: string; display_name?: string; password: string; user_id?: string }): UserRec {
     const salt = crypto.randomBytes(16).toString('hex')
+    const uname = input.username.trim()
     const rec: UserRec = {
       user_id: input.user_id ?? `u_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
-      email: input.email.trim(),
-      display_name: input.display_name.trim() || input.email.split('@')[0],
+      username: uname,
+      display_name: (input.display_name ?? '').trim() || uname,
       password_hash: hashPassword(input.password, salt),
       password_salt: salt,
       created_at: nowIso(),
@@ -699,6 +755,11 @@ class Repo {
 
   findUserByEmailInsensitive(email: string): UserRec | undefined {
     return this.findUserByEmail(email)
+  }
+
+  /** 旧邮箱账号迁出账户名 */
+  static deriveLegacyUsername(u: { user_id?: string; email?: string }, used: Set<string>): string {
+    return deriveLegacyUsername(u, used)
   }
 
   /* -------------------------------- 图片 -------------------------------- */

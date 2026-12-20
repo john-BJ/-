@@ -140,7 +140,7 @@ try {
 
   const login = await j(
     '/auth/login',
-    { method: 'POST', body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234', consent: { terms_version: 'v1', accepted: true } }) },
+    { method: 'POST', body: JSON.stringify({ username: 'demo123', password: 'demo1234', consent: { terms_version: 'v1', accepted: true } }) },
     false,
   )
   check('login', login.status === 200, String(login.status))
@@ -223,7 +223,7 @@ try {
   token = ''
   const login2 = await j(
     '/auth/login',
-    { method: 'POST', body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234', consent: { terms_version: 'v1', accepted: true } }) },
+    { method: 'POST', body: JSON.stringify({ username: 'demo123', password: 'demo1234', consent: { terms_version: 'v1', accepted: true } }) },
     false,
   )
   check('relogin', login2.status === 200, String(login2.status))

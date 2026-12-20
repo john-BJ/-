@@ -22,7 +22,7 @@ async function main() {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234' }),
+      body: JSON.stringify({ username: 'demo123', password: 'demo1234' }),
     })
     return { status: res.status, body: await res.text() }
   })

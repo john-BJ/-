@@ -21,7 +21,7 @@ export const jwtIdentityProvider: IdentityProvider = {
       if (Number(p.tv ?? 0) !== repo.tokenVersion(p.sub)) return null
       const user = repo.findUserById(p.sub)
       if (!user) return null
-      return { user_id: user.user_id, email: user.email, display_name: user.display_name }
+      return { user_id: user.user_id, username: user.username, display_name: user.display_name }
     } catch {
       return null
     }

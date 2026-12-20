@@ -5,6 +5,9 @@ import { pickPoolTopUp } from './pool'
 import { newId, nowIso } from '../../lib/util'
 import type { ErrorLabel, GradeResult, SolutionNode } from '../../types'
 import { LABEL_TO_PROBE, normalizeSlots, renderWithFallback } from './templates'
+import { isValidProbeText, probeKey } from './relevance'
+
+export { isRelevantProbe, isValidProbeText, probeKey } from './relevance'
 
 /**
  * 费曼追问生成（下一迭代 C1）
@@ -61,19 +64,55 @@ function wrongTargets(ctx: ProbeContext, wrongSteps: number[]) {
   })
 }
 
+function probeAnchors(ctx: ProbeContext, badNode: SolutionNode | undefined, wrongSteps: number[]): string {
+  const el = ctx.grading.error_localization
+  const parts: string[] = [
+    ctx.stem,
+    ctx.grading.answer_latex ?? '',
+    el.student_action ?? '',
+    el.expected_action ?? '',
+    el.expected_formula ?? '',
+    el.basis ?? '',
+    el.primary_label ?? '',
+  ]
+  if (badNode) {
+    parts.push(
+      badNode.goal ?? '',
+      badNode.formula ?? '',
+      badNode.summary ?? '',
+      badNode.pass_criteria ?? '',
+      ...(badNode.common_errors ?? []),
+      ...(badNode.misconceptions ?? []).map((m) => m.claim),
+      ...(badNode.mutation_candidates ?? []).flatMap((m) => [m.from, m.to]),
+    )
+  }
+  if (wrongSteps.length) {
+    for (const w of wrongTargets(ctx, wrongSteps)) {
+      parts.push(w.goal, w.formula, w.summary, w.pass_criteria ?? '', w.student_text, w.student_latex ?? '', ...(w.common_errors ?? []))
+    }
+  }
+  return parts.filter(Boolean).join(' ')
+}
+
 export async function ensureProbes(ctx: ProbeContext, trace: CallTrace[]): Promise<FeynmanProbeRec[]> {
   const existing = repo.listProbes(ctx.ownerId, ctx.gradeTaskId)
   const wrongSteps = readWrongSteps(ctx)
-  // 无标记：沿用既有逻辑（已有探针直接返回）；有标记：已有探针需覆盖被标步骤，否则补生成定向探针
+  // 无标记：沿用既有逻辑（已有探针直接返回）；有标记：已有探针需逐一覆盖每个被标步骤，否则补生成定向探针
   const covered =
-    wrongSteps.length === 0 || existing.some((p) => p.target_step != null && wrongSteps.includes(p.target_step))
+    wrongSteps.length === 0 || wrongSteps.every((ws) => existing.some((p) => p.target_step === ws))
   if (existing.length && covered) return existing
 
-  const fresh: FeynmanProbeRec[] = (await generate(ctx, trace, wrongSteps)).map((p) => ({
-    ...p,
-    origin: 'grade' as const,
-    pool_probe_id: null,
-  }))
+  // 去重：同文本且同靶点（target_step）才算重复；已有探针未指向被标步骤时，定向探针仍要保留
+  const dedupeKey = (text: string, targetStep: number | null | undefined) => `${probeKey(text)}|${targetStep ?? ''}`
+  const seenKeys = new Set(existing.map((p) => dedupeKey(p.probe_text, p.target_step)))
+  const fresh: FeynmanProbeRec[] = []
+  for (const p of await generate(ctx, trace, wrongSteps)) {
+    const key = dedupeKey(p.probe_text, p.target_step)
+    if (!probeKey(p.probe_text) || seenKeys.has(key)) continue
+    seenKeys.add(key)
+    fresh.push({ ...p, origin: 'grade' as const, pool_probe_id: null })
+  }
+  if (!fresh.length) return existing
   const created: FeynmanProbeRec[] = [...existing, ...fresh]
   const toInsert: FeynmanProbeRec[] = [...fresh]
 
@@ -82,7 +121,11 @@ export async function ensureProbes(ctx: ProbeContext, trace: CallTrace[]): Promi
     const stemHash = ctx.stem ? stemHashOf(ctx.stem) : ''
     if (created.length < 3) {
       const byTask = ctx.recognitionTaskId ? repo.listPoolProbesByTask(ctx.ownerId, ctx.recognitionTaskId) : []
-      const pool = byTask.length ? byTask : stemHash ? repo.listPoolProbes(ctx.ownerId, stemHash) : []
+      const rawPool = byTask.length ? byTask : stemHash ? repo.listPoolProbes(ctx.ownerId, stemHash) : []
+      // 相关性闸门：与本题上下文无关的泛化池探针不补入（宁缺不泛）
+      const topNode = wrongSteps.length ? ctx.nodes[wrongSteps[0] - 1] : ctx.nodes[0]
+      const anchorText = probeAnchors(ctx, topNode, wrongSteps)
+      const pool = rawPool.filter((p) => isValidProbeText(p.probe_text, anchorText))
       for (const p of pickPoolTopUp(created, pool, 3)) {
         const row: FeynmanProbeRec = {
           probe_id: newId('fp'),
@@ -161,8 +204,12 @@ async function generate(ctx: ProbeContext, trace: CallTrace[], wrongSteps: numbe
       }[]
     }>('feynman_probe', { probeContext: payload }, trace)
     const rows = Array.isArray(out?.probes) ? out.probes : []
-    if (rows.length) {
-      return rows.slice(0, 3).map((p, i) => ({
+    // 相关性闸门：模型生成的追问必须落在本题上下文（至少共享 2 个本题片段）且非考官句式、长度合规；
+    // 全部不合格或空 → 落到 templateProbes，避免空泛/跑题追问进台账
+    const anchors = probeAnchors(ctx, badNode, wrongSteps)
+    const kept = rows.filter((p) => isValidProbeText(p?.probe_text, anchors))
+    if (kept.length) {
+      return kept.slice(0, 3).map((p, i) => ({
         probe_id: newId('fp'),
         owner_id: ctx.ownerId,
         grade_task_id: ctx.gradeTaskId,
@@ -198,14 +245,16 @@ function templateProbes(
 ): FeynmanProbeRec[] {
   const el = ctx.grading.error_localization
   const mutation = node?.mutation_candidates?.[0]
+  const stemGoal = String(ctx.stem ?? '').replace(/\s+/g, '').slice(0, 22)
   const slots = normalizeSlots({
-    goal: node?.goal ?? el.expected_action ?? '这道题的关键一步',
+    goal: node?.goal || el.expected_action || el.expected_formula || stemGoal,
     formula: node?.formula ?? el.expected_formula ?? '',
     student_action: el.student_action ?? '',
     expected_action: el.expected_action ?? '',
+    // 不伪造「把条件换成另一个数」这类泛化槽位：缺失就留空，让模板链回退到带真实 goal 的兜底
     misconception: node?.misconceptions?.[0]?.claim ?? '',
-    mutation_from: mutation?.from ?? '题里的条件',
-    mutation_to: mutation?.to ?? '换一个数',
+    mutation_from: mutation?.from ?? '',
+    mutation_to: mutation?.to ?? '',
     answer: ctx.grading.answer_latex,
   })
   const rendered = renderWithFallback(

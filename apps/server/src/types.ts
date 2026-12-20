@@ -655,6 +655,6 @@ export interface UploadMeta {
 
 export interface PublicUser {
   user_id: string
-  email: string
+  username: string
   display_name: string
 }

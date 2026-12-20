@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import {
   api,
   ApiError,
+  checkUsername,
   loginWithPassword,
   registerAccount,
+  USERNAME_RE,
   type PublicUser,
   type TermsDoc,
 } from '../lib/api'
@@ -13,11 +15,18 @@ import { Modal } from '../components/Modal'
 
 type Mode = 'login' | 'register'
 
+type NameCheck = {
+  status: 'idle' | 'checking' | 'ok' | 'taken' | 'invalid' | 'error'
+  msg?: string
+}
+
 export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
   const [mode, setMode] = useState<Mode>('login')
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [password2, setPassword2] = useState('')
   const [name, setName] = useState('')
+  const [nameCheck, setNameCheck] = useState<NameCheck>({ status: 'idle' })
   const [busy, setBusy] = useState<'form' | 'demo' | null>(null)
   const [error, setError] = useState<{ msg: string; hint?: string } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -38,7 +47,42 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
       .catch((e) => setTermsError(e instanceof Error ? e.message : '协议加载失败'))
   }, [])
 
-  /** 登录即勾选：未同意则不提交任何凭据 */
+  /** 注册模式：账户名输入完成（防抖 350ms）后自动检测是否已被占用 */
+  useEffect(() => {
+    if (mode !== 'register') return
+    const u = username.trim()
+    if (!u) {
+      setNameCheck({ status: 'idle' })
+      return
+    }
+    if (!USERNAME_RE.test(u)) {
+      setNameCheck({
+        status: 'invalid',
+        msg: u.length < 6 ? '账户名至少 6 位' : u.length > 15 ? '账户名最多 15 位' : '仅可包含中文、字母、数字或下划线',
+      })
+      return
+    }
+    setNameCheck({ status: 'checking', msg: '正在检测账户名是否可用…' })
+    let cancelled = false
+    const timer = setTimeout(() => {
+      checkUsername(u)
+        .then((r) => {
+          if (cancelled) return
+          if (!r.valid) setNameCheck({ status: 'invalid', msg: r.reason ?? '账户名不符合要求' })
+          else if (r.available) setNameCheck({ status: 'ok', msg: '该账户名可用' })
+          else setNameCheck({ status: 'taken', msg: r.reason ?? '该账户名已被占用，请换一个' })
+        })
+        .catch(() => {
+          if (!cancelled) setNameCheck({ status: 'error', msg: '暂时无法检测账户名，提交时会再次校验' })
+        })
+    }, 350)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [username, mode])
+
+  /** 登录/注册即勾选：未同意则不提交任何凭据 */
   function guardConsent(): boolean {
     if (!accepted) {
       setError({
@@ -54,27 +98,60 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
     return true
   }
 
+  /** 注册前置校验：账户名合规、未被占用、两次密码一致 */
+  function guardRegister(): boolean {
+    const u = username.trim()
+    if (!USERNAME_RE.test(u)) {
+      setError({
+        msg: '账户名需为 6–15 位，仅可包含中文、字母、数字或下划线',
+        hint: '例如：xiaoming_01',
+      })
+      return false
+    }
+    if (nameCheck.status === 'taken') {
+      setError({ msg: '该账户名已被占用，请换一个', hint: '换一个账户名后会自动重新检测' })
+      return false
+    }
+    if (password.length < 6) {
+      setError({ msg: '密码至少 6 位' })
+      return false
+    }
+    if (password !== password2) {
+      setError({ msg: '两次输入的密码不一致', hint: '请重新确认第二次输入的密码' })
+      return false
+    }
+    return true
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     setNotice(null)
     if (!guardConsent()) return
+    if (mode === 'register' && !guardRegister()) return
     setBusy('form')
     try {
       const consent = { terms_version: terms!.version, accepted: true }
       if (mode === 'login') {
-        const signed = await loginWithPassword(email.trim(), password, consent)
+        const signed = await loginWithPassword(username.trim(), password, consent)
         const { terms: _t, ...user } = signed
         onAuthed(user as PublicUser)
       } else {
-        // 注册不再自动登录：已注册与未注册返回同一响应，避免邮箱枚举（BUG-11）
-        const r = await registerAccount(email.trim(), password, name, consent)
-        setNotice(r.message ?? '注册请求已受理，请使用该邮箱登录')
+        const r = await registerAccount(username.trim(), password, password2, name, consent)
+        // 注册成功不自动登录：切到登录入口并预填账户名，由用户用账户名 + 密码登录
+        setNotice(r.message ?? '注册成功，请使用该账户名登录')
+        setPassword('')
+        setPassword2('')
+        setName('')
+        setNameCheck({ status: 'idle' })
         setMode('login')
       }
     } catch (err) {
       const e2 = err as ApiError
       setError({ msg: e2.message ?? '操作失败', hint: e2.hint })
+      if (mode === 'register' && e2.code === 'USERNAME_TAKEN') {
+        setNameCheck({ status: 'taken', msg: '该账户名已被占用，请换一个' })
+      }
     } finally {
       setBusy(null)
     }
@@ -85,7 +162,7 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
     if (!guardConsent()) return
     setBusy('demo')
     try {
-      const signed = await loginWithPassword('demo@cuoti.local', 'demo1234', {
+      const signed = await loginWithPassword('demo123', 'demo1234', {
         terms_version: terms!.version,
         accepted: true,
       })
@@ -97,6 +174,14 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
       setBusy(null)
     }
   }
+
+  const pwdMismatch = mode === 'register' && password2.length > 0 && password !== password2
+  const nameCheckColor =
+    nameCheck.status === 'ok'
+      ? 'var(--ok, #2f6f4e)'
+      : nameCheck.status === 'taken' || nameCheck.status === 'invalid'
+        ? 'var(--danger, #b3261e)'
+        : 'var(--text-muted, #6b665c)'
 
   return (
     <div className="auth-wrap">
@@ -110,10 +195,23 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
         </div>
 
         <div className="seg auth-seg">
-          <button aria-pressed={mode === 'login'} onClick={() => setMode('login')}>
+          <button
+            aria-pressed={mode === 'login'}
+            onClick={() => {
+              setMode('login')
+              setError(null)
+            }}
+          >
             登录
           </button>
-          <button aria-pressed={mode === 'register'} onClick={() => setMode('register')}>
+          <button
+            aria-pressed={mode === 'register'}
+            onClick={() => {
+              setMode('register')
+              setError(null)
+              setNotice(null)
+            }}
+          >
             注册
           </button>
         </div>
@@ -122,14 +220,38 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
         {termsError && !terms && (
           <Banner tone="warn">协议文本未就绪：{termsError}（请部署方补齐 docs/legal）</Banner>
         )}
-      {error && (
+        {error && (
           <Banner tone="err">
             {error.msg}
-            {error.hint && <div className="hint" style={{ marginTop: 4 }}>{error.hint}</div>}
+            {error.hint && (
+              <div className="hint" style={{ marginTop: 4 }}>
+                {error.hint}
+              </div>
+            )}
           </Banner>
         )}
 
         <form onSubmit={submit} className="stack" style={{ gap: 12 }}>
+          <label className="field-block">
+            <span className="field-label">账户名{mode === 'register' ? '（6–15 位）' : ''}</span>
+            <input
+              className="field"
+              type="text"
+              autoComplete="username"
+              required
+              maxLength={15}
+              value={username}
+              placeholder={mode === 'register' ? '6–15 位中文、字母、数字或下划线' : '请输入注册时的账户名'}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+            {mode === 'register' && nameCheck.status !== 'idle' && (
+              <div className="hint" style={{ marginTop: 4, color: nameCheckColor }}>
+                {nameCheck.status === 'ok' ? '✓ ' : nameCheck.status === 'taken' || nameCheck.status === 'invalid' ? '✗ ' : ''}
+                {nameCheck.msg}
+              </div>
+            )}
+          </label>
+
           {mode === 'register' && (
             <label className="field-block">
               <span className="field-label">昵称（可选）</span>
@@ -142,18 +264,7 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
               />
             </label>
           )}
-          <label className="field-block">
-            <span className="field-label">邮箱</span>
-            <input
-              className="field"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              placeholder="you@example.com"
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
+
           <label className="field-block">
             <span className="field-label">密码</span>
             <input
@@ -167,6 +278,27 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
+
+          {mode === 'register' && (
+            <label className="field-block">
+              <span className="field-label">确认密码</span>
+              <input
+                className="field"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                value={password2}
+                placeholder="再输入一次密码"
+                onChange={(e) => setPassword2(e.target.value)}
+              />
+              {pwdMismatch && (
+                <div className="hint" style={{ marginTop: 4, color: 'var(--danger, #b3261e)' }}>
+                  ✗ 两次输入的密码不一致
+                </div>
+              )}
+            </label>
+          )}
 
           <label className="checkline">
             <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
@@ -185,7 +317,7 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
             type="submit"
           >
             {busy === 'form' ? <Spinner /> : null}
-            {mode === 'login' ? '登录' : '创建账号'}
+            {mode === 'login' ? '登录' : '注册并创建账号'}
           </button>
         </form>
 
@@ -195,12 +327,12 @@ export function LoginView({ onAuthed }: { onAuthed: (u: PublicUser) => void }) {
 
         <button className="btn btn-block" onClick={() => void demo()} disabled={busy !== null || !accepted}>
           {busy === 'demo' ? <Spinner /> : null}
-          用演示账号体验（demo@cuoti.local）
+          用演示账号体验（demo123）
         </button>
 
         <p className="hint" style={{ marginTop: 14, lineHeight: 1.7 }}>
           每个账号的错题、确认结果、批改记录互相隔离；换设备登录后数据从服务端读取。
-          演示账号里预置了 8 条标注样本，登录后点「演示样本」即可跑通全流程。
+          注册请填写 6–15 位账户名并两次输入密码；登录只需账户名和密码，无需邮箱。
         </p>
       </section>
 

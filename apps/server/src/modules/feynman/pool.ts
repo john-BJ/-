@@ -3,7 +3,8 @@ import { stemHashOf } from '../../bank/loader'
 import { logger } from '../../lib/logger'
 import { newId, nowIso } from '../../lib/util'
 import { ERROR_LABELS, type ErrorLabel } from '../../types'
-import { normalizeSlots, renderTemplate, renderWithFallback, validateQuestion } from './templates'
+import { normalizeSlots, validateQuestion } from './templates'
+import { isValidProbeText } from './relevance'
 import { repo, type FeynmanProbePoolRec } from '../../store/db'
 
 /**
@@ -38,43 +39,40 @@ function pickLabel(v: unknown): ErrorLabel {
   return (ERROR_LABELS as string[]).includes(s) ? (s as ErrorLabel) : '概念误用'
 }
 
-export function templatePoolProbes(input: Pick<ProbePoolInput, 'knowledgePoints'>): Draft[] {
+/** 题面片段：去空白与标点，截 18 字，作为无知识点时的具体锚点（禁止出题面去编泛化追问） */
+function stemAnchor(stem: string): string {
+  const clean = String(stem ?? '')
+    .replace(/\s+/g, '')
+    .replace(/[，。；：、,.!?！？（）()【】\[\]]/g, '')
+  return [...clean].slice(0, 18).join('')
+}
+
+/**
+ * 题目级模板探针（无模型/模型不足时兜底）：
+ * 只用本题知识点或题面片段作为追问锚点；两者都没有时返回空数组（宁缺不泛）。
+ */
+export function templatePoolProbes(input: Pick<ProbePoolInput, 'knowledgePoints'> & { stem?: string }): Draft[] {
   const kp = String(input.knowledgePoints?.[0] ?? '').trim()
-  const goal = (kp || '这道题的关键一步').slice(0, 22)
-  const slots = normalizeSlots({
-    goal,
-    misconception: '直接代公式就行',
-    mutation_from: '题里的条件',
-    mutation_to: '换一个数',
-  })
-  const defs: { id: string; target: ErrorLabel; probe: string }[] = [
-    { id: 'A1_COUNTER', target: '概念误用', probe: 'counterexample' },
-    { id: 'A2_BOUNDARY', target: '条件遗漏', probe: 'boundary' },
-    { id: 'A4_TRANSFER', target: '审题偏差', probe: 'transfer' },
+  const anchor = (kp || stemAnchor(input.stem ?? '')).slice(0, 22)
+  if (!anchor) return []
+  const slots = normalizeSlots({ goal: anchor })
+  const defs: { text: string; target: ErrorLabel; type: string }[] = [
+    { text: `我没太懂这道题里「${anchor}」这一步，它为什么必须这么做？`, target: '概念误用', type: 'causality' },
+    { text: `如果题里的「${anchor}」换一种情况，我还能这么做吗？我怕条件一变就错了。`, target: '条件遗漏', type: 'boundary' },
+    { text: `「${anchor}」是怎么一路推到题目结论的？我中间那一步总接不上。`, target: '跳步', type: 'causality' },
   ]
   const out: Draft[] = []
   for (const d of defs) {
-    const r = renderTemplate(d.id, slots)
-    if (r.missing.length) continue
-    if (!validateQuestion(r.text, r.used).ok) continue
-    if (out.some((x) => x.probe_text === r.text)) continue
+    if ([...d.text].length > 60) continue
+    if (out.some((x) => x.probe_text === d.text)) continue
+    const v = validateQuestion(d.text, { ...slots, goal: anchor })
+    if (!v.ok) continue
     out.push({
-      probe_text: r.text.slice(0, 120),
+      probe_text: d.text.slice(0, 120),
       target_error: d.target,
-      key_idea: kp ? `围绕「${kp}」的关键思路` : '本题关键思路',
+      key_idea: `围绕「${anchor}」的关键思路`,
       difficulty: 2,
-      probe_type: d.probe,
-      source: 'template',
-    })
-  }
-  if (!out.length) {
-    const r = renderWithFallback(['T0_FALLBACK'], slots)
-    out.push({
-      probe_text: r.text.slice(0, 120),
-      target_error: '概念误用',
-      key_idea: kp ? `围绕「${kp}」的关键思路` : '本题关键思路',
-      difficulty: 2,
-      probe_type: 'causality',
+      probe_type: d.type,
       source: 'template',
     })
   }
@@ -95,6 +93,7 @@ async function aiPoolProbes(input: ProbePoolInput, trace: CallTrace[]): Promise<
       trace,
     )
     const rows = Array.isArray(out?.probes) ? out.probes : []
+    const anchorText = `${input.stem ?? ''} ${(input.knowledgePoints ?? []).join(' ')}`
     return rows
       .map((p) => ({
         probe_text: String(p?.probe_text ?? '').trim().slice(0, 120),
@@ -104,7 +103,8 @@ async function aiPoolProbes(input: ProbePoolInput, trace: CallTrace[]): Promise<
         probe_type: String(p?.probe_type ?? 'causality'),
         source: 'ai' as const,
       }))
-      .filter((p) => p.probe_text)
+      // 相关性闸门：空泛/跑题/考官句式的模型输出直接丢弃，后续走模板或不出探针
+      .filter((p) => isValidProbeText(p.probe_text, anchorText))
       .filter((p, i, arr) => arr.findIndex((x) => x.probe_text === p.probe_text) === i)
       .slice(0, 3)
   } catch (e) {
@@ -122,7 +122,7 @@ export async function prepareProbePool(input: ProbePoolInput, trace: CallTrace[]
   const ai = await aiPoolProbes(input, trace)
   let drafts: Draft[] = ai
   if (drafts.length < 2) {
-    const tpl = templatePoolProbes(input)
+    const tpl = templatePoolProbes({ knowledgePoints: input.knowledgePoints, stem })
     const seen = new Set(drafts.map((d) => d.probe_text))
     for (const t of tpl) {
       if (drafts.length >= 2 && drafts.length >= Math.max(2, ai.length)) break
@@ -130,8 +130,8 @@ export async function prepareProbePool(input: ProbePoolInput, trace: CallTrace[]
       seen.add(t.probe_text)
       drafts.push(t)
     }
-    if (!drafts.length) drafts = tpl
   }
+  if (!drafts.length) return []
   const created_at = nowIso()
   const recs: FeynmanProbePoolRec[] = drafts.slice(0, 3).map((d) => ({
     pool_id: newId('fpp'),

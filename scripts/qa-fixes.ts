@@ -110,7 +110,7 @@ async function main() {
   console.log('== 认证与令牌（BUG-09/10/11/21）==')
   const login = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234' }),
+    body: JSON.stringify({ username: 'demo123', password: 'demo1234' }),
   })
   check('BUG-21', '登录成功', login.status === 200)
   token = login.data.access_token
@@ -118,7 +118,7 @@ async function main() {
 
   const badPwd = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'demo@cuoti.local', password: 'wrong-password' }),
+    body: JSON.stringify({ username: 'demo123', password: 'wrong-password' }),
   })
   check('BUG-21', '错误密码返回 401', badPwd.status === 401, `实际 ${badPwd.status}`)
 
@@ -153,18 +153,18 @@ async function main() {
   // 重新登录拿新令牌
   const relogin = await j('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'demo@cuoti.local', password: 'demo1234' }),
+    body: JSON.stringify({ username: 'demo123', password: 'demo1234' }),
   })
   token = relogin.data.access_token
 
-  // 登录限流：用独立邮箱，避免锁住演示账号
-  const probeEmail = `qa-limit-${Date.now()}@cuoti.local`
+  // 登录限流：用独立账户名，避免锁住演示账号
+  const probeName = `qa_limit_${String(Date.now()).slice(-6)}`
   let lastStatus = 0
   let retryAfter = ''
   for (let i = 0; i < 7; i++) {
     const r = await j('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email: probeEmail, password: 'bad-password' }),
+      body: JSON.stringify({ username: probeName, password: 'bad-password' }),
     })
     lastStatus = r.status
     retryAfter = r.headers.get('retry-after') ?? ''
@@ -173,26 +173,51 @@ async function main() {
   check('BUG-11', '连续错误登录触发 429', lastStatus === 429, `实际 ${lastStatus}`)
   check('BUG-11', '429 带 Retry-After', Boolean(retryAfter), `值 ${retryAfter || '空'}`)
 
-  // 注册：已存在与不存在邮箱响应体一致
+  // 注册（账户名制）：占用返回 409 USERNAME_TAKEN；新账户名两次密码一致才成功；不一致 400
   const existsReg = await j(
     '/auth/register',
-    { method: 'POST', body: JSON.stringify({ email: 'demo@cuoti.local', password: 'whatever1', display_name: 'x' }) },
+    {
+      method: 'POST',
+      body: JSON.stringify({ username: 'demo123', password: 'whatever1', confirm_password: 'whatever1', display_name: 'x' }),
+    },
     false,
   )
+  check('注册-占用账户名返回 409 USERNAME_TAKEN', existsReg.status === 409 && existsReg.data.error?.code === 'USERNAME_TAKEN', `${existsReg.status} ${existsReg.data.error?.code}`)
+  const newName = `qa_new_${String(Date.now()).slice(-6)}`
+  const mismatchReg = await j(
+    '/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({ username: newName, password: 'whatever1', confirm_password: 'different2', display_name: 'y' }),
+    },
+    false,
+  )
+  check('注册-两次密码不一致返回 400 PASSWORD_MISMATCH', mismatchReg.status === 400 && mismatchReg.data.error?.code === 'PASSWORD_MISMATCH', `${mismatchReg.status} ${mismatchReg.data.error?.code}`)
+  const badNameReg = await j(
+    '/auth/register',
+    { method: 'POST', body: JSON.stringify({ username: 'ab', password: 'whatever1', confirm_password: 'whatever1' }) },
+    false,
+  )
+  check('注册-账户名不合规返回 400 INVALID_USERNAME', badNameReg.status === 400 && badNameReg.data.error?.code === 'INVALID_USERNAME', `${badNameReg.status} ${badNameReg.data.error?.code}`)
   const newReg = await j(
     '/auth/register',
     {
       method: 'POST',
-      body: JSON.stringify({ email: `qa-new-${Date.now()}@cuoti.local`, password: 'whatever1', display_name: 'y' }),
+      body: JSON.stringify({ username: newName, password: 'whatever1', confirm_password: 'whatever1', display_name: 'y' }),
     },
     false,
   )
-  check(
-    'BUG-11',
-    '注册响应体不可区分',
-    existsReg.status === newReg.status && JSON.stringify(existsReg.data) === JSON.stringify(newReg.data),
-    `${existsReg.status}/${newReg.status}`,
+  check('注册-新账户名成功', newReg.status === 200 && newReg.data.ok === true && newReg.data.username === newName, `${newReg.status} ${JSON.stringify(newReg.data).slice(0, 80)}`)
+  const newName2 = `qa_new_${String(Date.now()).slice(-6)}b`
+  const consentReg = await j(
+    '/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({ username: newName2, password: 'whatever1', confirm_password: 'whatever1', consent: { terms_version: 'v1', accepted: true } }),
+    },
+    false,
   )
+  check('注册-带协议同意成功', consentReg.status === 200 && consentReg.data.ok === true, `${consentReg.status} ${JSON.stringify(consentReg.data).slice(0, 80)}`)
 
   console.log('\n== 上传与图片（BUG-07/08/09/19）==')
   const token2 = token

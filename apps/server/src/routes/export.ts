@@ -25,7 +25,7 @@ export default async function exportRoutes(app: FastifyInstance) {
     return {
       exported_at: new Date().toISOString(),
       version: 1,
-      user: { user_id: user.user_id, email: user.email, display_name: user.display_name },
+      user: { user_id: user.user_id, username: user.username, display_name: user.display_name },
       gradings,
       copies: gradings
         .map((g) => repo.listCopyAttempts(user.user_id, g.task_id))
