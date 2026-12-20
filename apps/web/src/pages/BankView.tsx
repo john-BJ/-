@@ -20,6 +20,7 @@ const TOPIC_LABEL: Record<string, string> = {
   'power-function': '幂函数',
   exponential: '指数函数',
   logarithm: '对数函数',
+  complex: '复数',
   vector: '平面向量',
   triangle: '三角',
   'solid-geometry': '立体几何',

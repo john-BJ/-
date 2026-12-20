@@ -238,7 +238,7 @@ export function isKnownTopic(topic: string): topic is Topic {
 const TOPIC_VALUES = new Set<string>([
   'bridging', 'set', 'logic', 'quadratic', 'mean-inequality', 'function-concept',
   'function-range', 'monotonicity', 'parity', 'power-function', 'exponential',
-  'logarithm', 'vector', 'triangle', 'solid-geometry',
+  'logarithm', 'complex', 'vector', 'triangle', 'solid-geometry',
 ])
 
 export const BANK_FILE_PATH = () => path.resolve(env.bankFile)

@@ -406,6 +406,7 @@ export type Topic =
   | 'power-function'
   | 'exponential'
   | 'logarithm'
+  | 'complex'
   | 'vector'
   | 'triangle'
   | 'solid-geometry'

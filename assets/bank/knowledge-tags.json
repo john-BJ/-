@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "generated_at": "2026-12-19T15:10:11.181Z",
+  "generated_at": "2026-12-20T12:50:43.579Z",
   "source": "assets/bank/questions.json",
   "top_n": 140,
   "tags": [
@@ -12,6 +12,12 @@
     },
     {
       "id": "kp-002",
+      "name": "余弦定理",
+      "aliases": [],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-003",
       "name": "基本不等式",
       "aliases": [
         "基本不等式的适用条件",
@@ -19,12 +25,6 @@
         "基本不等式与最值点"
       ],
       "topic": "mean-inequality"
-    },
-    {
-      "id": "kp-003",
-      "name": "余弦定理",
-      "aliases": [],
-      "topic": "triangle"
     },
     {
       "id": "kp-004",
@@ -86,12 +86,40 @@
     },
     {
       "id": "kp-009",
+      "name": "最值",
+      "aliases": [
+        "半开区间上的最值",
+        "比值最值",
+        "闭区间上的最值",
+        "单调与最值",
+        "对称式最值",
+        "二次型最值",
+        "范围与最值",
+        "分段最值",
+        "分式最值",
+        "零点与最值",
+        "面积最值",
+        "四类最值辨析",
+        "条件求最值",
+        "相邻最值点",
+        "圆上最值",
+        "最值辨析",
+        "最值的存在性",
+        "最值的对称性",
+        "最值点距离",
+        "最值判断",
+        "最值条件"
+      ],
+      "topic": "vector"
+    },
+    {
+      "id": "kp-010",
       "name": "同角关系",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-010",
+      "id": "kp-011",
       "name": "整体代换",
       "aliases": [
         "整体代换解不等式",
@@ -100,7 +128,7 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-011",
+      "id": "kp-012",
       "name": "恒成立问题",
       "aliases": [
         "不等式恒成立",
@@ -114,32 +142,6 @@
         "恒成立转化"
       ],
       "topic": "logic"
-    },
-    {
-      "id": "kp-012",
-      "name": "最值",
-      "aliases": [
-        "半开区间上的最值",
-        "闭区间上的最值",
-        "单调与最值",
-        "对称式最值",
-        "二次型最值",
-        "范围与最值",
-        "分段最值",
-        "分式最值",
-        "零点与最值",
-        "面积最值",
-        "四类最值辨析",
-        "条件求最值",
-        "相邻最值点",
-        "最值辨析",
-        "最值的存在性",
-        "最值的对称性",
-        "最值点距离",
-        "最值判断",
-        "最值条件"
-      ],
-      "topic": "vector"
     },
     {
       "id": "kp-013",
@@ -158,6 +160,14 @@
     },
     {
       "id": "kp-015",
+      "name": "面积公式",
+      "aliases": [
+        "扇形面积公式"
+      ],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-016",
       "name": "一元二次不等式",
       "aliases": [
         "一元二次不等式的解法",
@@ -167,7 +177,21 @@
       "topic": "set"
     },
     {
-      "id": "kp-016",
+      "id": "kp-017",
+      "name": "辅助角公式",
+      "aliases": [
+        "辅助角"
+      ],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-018",
+      "name": "共轭复数",
+      "aliases": [],
+      "topic": "complex"
+    },
+    {
+      "id": "kp-019",
       "name": "绝对值不等式",
       "aliases": [
         "绝对值"
@@ -175,13 +199,13 @@
       "topic": "bridging"
     },
     {
-      "id": "kp-017",
+      "id": "kp-020",
       "name": "向量的模",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-018",
+      "id": "kp-021",
       "name": "比较大小",
       "aliases": [
         "对数式比较大小",
@@ -193,21 +217,19 @@
       "topic": "exponential"
     },
     {
-      "id": "kp-019",
-      "name": "辅助角公式",
-      "aliases": [
-        "辅助角"
-      ],
-      "topic": "triangle"
+      "id": "kp-022",
+      "name": "复数的模",
+      "aliases": [],
+      "topic": "complex"
     },
     {
-      "id": "kp-020",
+      "id": "kp-023",
       "name": "集合的包含关系",
       "aliases": [],
       "topic": "set"
     },
     {
-      "id": "kp-021",
+      "id": "kp-024",
       "name": "判别式",
       "aliases": [
         "端点根与判别式",
@@ -220,7 +242,7 @@
       "topic": "logic"
     },
     {
-      "id": "kp-022",
+      "id": "kp-025",
       "name": "必要条件",
       "aliases": [
         "充分不必要条件",
@@ -229,7 +251,7 @@
       "topic": "logic"
     },
     {
-      "id": "kp-023",
+      "id": "kp-026",
       "name": "对数函数",
       "aliases": [
         "对数函数的定义域",
@@ -242,13 +264,13 @@
       "topic": "logarithm"
     },
     {
-      "id": "kp-024",
+      "id": "kp-027",
       "name": "命题判断",
       "aliases": [],
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-025",
+      "id": "kp-028",
       "name": "三点共线",
       "aliases": [
         "三点共线的向量表示"
@@ -256,13 +278,13 @@
       "topic": "vector"
     },
     {
-      "id": "kp-026",
+      "id": "kp-029",
       "name": "等和线",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-027",
+      "id": "kp-030",
       "name": "充分条件",
       "aliases": [
         "必要不充分条件"
@@ -270,7 +292,7 @@
       "topic": "logic"
     },
     {
-      "id": "kp-028",
+      "id": "kp-031",
       "name": "零点个数",
       "aliases": [
         "零点个数与分界点",
@@ -279,13 +301,13 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-029",
+      "id": "kp-032",
       "name": "坐标运算",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-030",
+      "id": "kp-033",
       "name": "向量的线性表示",
       "aliases": [
         "向量线性表示"
@@ -293,7 +315,7 @@
       "topic": "vector"
     },
     {
-      "id": "kp-031",
+      "id": "kp-034",
       "name": "复合函数单调性",
       "aliases": [
         "复合函数的单调性",
@@ -302,7 +324,7 @@
       "topic": "logarithm"
     },
     {
-      "id": "kp-032",
+      "id": "kp-035",
       "name": "由奇偶性求参数",
       "aliases": [
         "求参数"
@@ -310,7 +332,7 @@
       "topic": "parity"
     },
     {
-      "id": "kp-033",
+      "id": "kp-036",
       "name": "分段函数",
       "aliases": [
         "分段函数的零点",
@@ -323,19 +345,19 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-034",
+      "id": "kp-037",
       "name": "基底表示",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-035",
+      "id": "kp-038",
       "name": "形状判定",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-036",
+      "id": "kp-039",
       "name": "对数的运算性质",
       "aliases": [
         "对数运算性质"
@@ -343,13 +365,13 @@
       "topic": "logarithm"
     },
     {
-      "id": "kp-037",
+      "id": "kp-040",
       "name": "分段函数的单调性",
       "aliases": [],
       "topic": "monotonicity"
     },
     {
-      "id": "kp-038",
+      "id": "kp-041",
       "name": "赋值法",
       "aliases": [
         "赋值求函数值"
@@ -357,25 +379,33 @@
       "topic": "parity"
     },
     {
-      "id": "kp-039",
+      "id": "kp-042",
       "name": "中位线",
       "aliases": [],
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-040",
+      "id": "kp-043",
       "name": "边角互化",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-041",
+      "id": "kp-044",
       "name": "单位向量",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-042",
+      "id": "kp-045",
+      "name": "角平分线",
+      "aliases": [
+        "角平分线定理"
+      ],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-046",
       "name": "命题的否定",
       "aliases": [
         "存在量词命题的否定",
@@ -385,7 +415,7 @@
       "topic": "logic"
     },
     {
-      "id": "kp-043",
+      "id": "kp-047",
       "name": "线面垂直",
       "aliases": [
         "线面垂直的性质"
@@ -393,13 +423,13 @@
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-044",
+      "id": "kp-048",
       "name": "象限定号",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-045",
+      "id": "kp-049",
       "name": "分式不等式",
       "aliases": [
         "分式不等式的等价变形"
@@ -407,7 +437,7 @@
       "topic": "bridging"
     },
     {
-      "id": "kp-046",
+      "id": "kp-050",
       "name": "线面垂直的判定",
       "aliases": [
         "线面垂直的判定与性质"
@@ -415,19 +445,21 @@
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-047",
+      "id": "kp-051",
       "name": "含参二次不等式",
       "aliases": [],
       "topic": "logic"
     },
     {
-      "id": "kp-048",
+      "id": "kp-052",
       "name": "外心",
-      "aliases": [],
+      "aliases": [
+        "三角形外心"
+      ],
       "topic": "vector"
     },
     {
-      "id": "kp-049",
+      "id": "kp-053",
       "name": "子集",
       "aliases": [
         "集合的子集",
@@ -440,21 +472,13 @@
       "topic": "set"
     },
     {
-      "id": "kp-050",
+      "id": "kp-054",
       "name": "正方体",
       "aliases": [],
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-051",
-      "name": "面积公式",
-      "aliases": [
-        "扇形面积公式"
-      ],
-      "topic": "triangle"
-    },
-    {
-      "id": "kp-052",
+      "id": "kp-055",
       "name": "线面平行",
       "aliases": [
         "线面平行的性质"
@@ -462,13 +486,15 @@
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-053",
+      "id": "kp-056",
       "name": "和差角公式",
-      "aliases": [],
+      "aliases": [
+        "和差角"
+      ],
       "topic": "triangle"
     },
     {
-      "id": "kp-054",
+      "id": "kp-057",
       "name": "极化恒等式",
       "aliases": [
         "恒等式"
@@ -476,7 +502,7 @@
       "topic": "vector"
     },
     {
-      "id": "kp-055",
+      "id": "kp-058",
       "name": "交集",
       "aliases": [
         "不等式组的交集",
@@ -489,13 +515,19 @@
       "topic": "set"
     },
     {
-      "id": "kp-056",
+      "id": "kp-059",
+      "name": "复数除法",
+      "aliases": [],
+      "topic": "complex"
+    },
+    {
+      "id": "kp-060",
       "name": "分离参数",
       "aliases": [],
       "topic": "logic"
     },
     {
-      "id": "kp-057",
+      "id": "kp-061",
       "name": "分离常数",
       "aliases": [
         "分离常数法"
@@ -503,7 +535,7 @@
       "topic": "function-range"
     },
     {
-      "id": "kp-058",
+      "id": "kp-062",
       "name": "函数最值",
       "aliases": [
         "分式函数的最值",
@@ -520,7 +552,7 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-059",
+      "id": "kp-063",
       "name": "求解析式",
       "aliases": [
         "分段求解析式",
@@ -529,7 +561,7 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-060",
+      "id": "kp-064",
       "name": "图象变换",
       "aliases": [
         "图象变换逆推"
@@ -537,25 +569,26 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-061",
+      "id": "kp-065",
       "name": "图象平移",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-062",
+      "id": "kp-066",
       "name": "指数函数",
       "aliases": [
         "含绝对值的指数函数",
         "含绝对值指数函数",
         "指数函数的定义",
         "指数函数的概念",
+        "指数函数的图像与性质",
         "指数函数的性质"
       ],
       "topic": "exponential"
     },
     {
-      "id": "kp-063",
+      "id": "kp-067",
       "name": "函数的单调性",
       "aliases": [
         "对勾函数的单调性",
@@ -574,15 +607,16 @@
       "topic": "quadratic"
     },
     {
-      "id": "kp-064",
+      "id": "kp-068",
       "name": "平行四边形",
       "aliases": [
-        "平行四边形法则"
+        "平行四边形法则",
+        "平行四边形恒等式"
       ],
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-065",
+      "id": "kp-069",
       "name": "分式函数的值域",
       "aliases": [
         "分式函数"
@@ -590,25 +624,25 @@
       "topic": "function-range"
     },
     {
-      "id": "kp-066",
+      "id": "kp-070",
       "name": "线面平行的判定",
       "aliases": [],
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-067",
+      "id": "kp-071",
       "name": "由图求解析式",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-068",
+      "id": "kp-072",
       "name": "方程的根与图象交点",
       "aliases": [],
       "topic": "function-concept"
     },
     {
-      "id": "kp-069",
+      "id": "kp-073",
       "name": "一元二次方程根的分布",
       "aliases": [
         "二次方程根的分布",
@@ -619,7 +653,7 @@
       "topic": "quadratic"
     },
     {
-      "id": "kp-070",
+      "id": "kp-074",
       "name": "指数式与对数式的互化",
       "aliases": [
         "指数式与对数式互化"
@@ -627,31 +661,31 @@
       "topic": "logarithm"
     },
     {
-      "id": "kp-071",
+      "id": "kp-075",
       "name": "空集",
       "aliases": [],
       "topic": "set"
     },
     {
-      "id": "kp-072",
+      "id": "kp-076",
       "name": "1 的代换",
       "aliases": [],
       "topic": "mean-inequality"
     },
     {
-      "id": "kp-073",
+      "id": "kp-077",
       "name": "对数运算",
       "aliases": [],
       "topic": "logarithm"
     },
     {
-      "id": "kp-074",
+      "id": "kp-078",
       "name": "方程思想",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-075",
+      "id": "kp-079",
       "name": "集合相等",
       "aliases": [
         "集合的相等"
@@ -659,7 +693,16 @@
       "topic": "set"
     },
     {
-      "id": "kp-076",
+      "id": "kp-080",
+      "name": "取值范围",
+      "aliases": [
+        "数量积的取值范围",
+        "omega 取值范围"
+      ],
+      "topic": "vector"
+    },
+    {
+      "id": "kp-081",
       "name": "含参不等式",
       "aliases": [
         "解含参不等式"
@@ -667,7 +710,7 @@
       "topic": "logic"
     },
     {
-      "id": "kp-077",
+      "id": "kp-082",
       "name": "绝对值函数",
       "aliases": [
         "含绝对值的函数图象",
@@ -676,7 +719,21 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-078",
+      "id": "kp-083",
+      "name": "锐角三角形",
+      "aliases": [],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-084",
+      "name": "三角形面积",
+      "aliases": [
+        "正三角形面积"
+      ],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-085",
       "name": "面面平行的判定",
       "aliases": [
         "面面平行"
@@ -684,13 +741,13 @@
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-079",
+      "id": "kp-086",
       "name": "抽象函数的单调性",
       "aliases": [],
       "topic": "monotonicity"
     },
     {
-      "id": "kp-080",
+      "id": "kp-087",
       "name": "抽象函数的奇偶性",
       "aliases": [
         "抽象函数的奇偶性判定",
@@ -699,7 +756,7 @@
       "topic": "parity"
     },
     {
-      "id": "kp-081",
+      "id": "kp-088",
       "name": "含参一元二次不等式",
       "aliases": [
         "不等式",
@@ -708,13 +765,13 @@
       "topic": "bridging"
     },
     {
-      "id": "kp-082",
+      "id": "kp-089",
       "name": "模长",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-083",
+      "id": "kp-090",
       "name": "值域",
       "aliases": [
         "半开区间上的值域",
@@ -729,7 +786,17 @@
       "topic": "exponential"
     },
     {
-      "id": "kp-084",
+      "id": "kp-091",
+      "name": "中线",
+      "aliases": [
+        "直角三角形中线",
+        "中线向量",
+        "中线长"
+      ],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-092",
       "name": "单调性",
       "aliases": [
         "闭区间上的单调性",
@@ -758,19 +825,25 @@
       "topic": "exponential"
     },
     {
-      "id": "kp-085",
+      "id": "kp-093",
       "name": "角的拆分",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-086",
+      "id": "kp-094",
+      "name": "面积比",
+      "aliases": [],
+      "topic": "vector"
+    },
+    {
+      "id": "kp-095",
       "name": "齐次化",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-087",
+      "id": "kp-096",
       "name": "切化弦",
       "aliases": [
         "正切化弦"
@@ -778,24 +851,25 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-088",
+      "id": "kp-097",
       "name": "周期性",
       "aliases": [
         "抽函数的周期性",
         "对称性与周期性",
         "偶函数与周期性",
+        "虚数单位周期性",
         "周期性与奇偶性"
       ],
       "topic": "function-concept"
     },
     {
-      "id": "kp-089",
+      "id": "kp-098",
       "name": "多选辨析",
       "aliases": [],
       "topic": "mean-inequality"
     },
     {
-      "id": "kp-090",
+      "id": "kp-099",
       "name": "二次函数",
       "aliases": [
         "二次函数的图象",
@@ -819,22 +893,23 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-091",
+      "id": "kp-100",
       "name": "共线向量",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-092",
+      "id": "kp-101",
       "name": "函数的值域",
       "aliases": [
         "函数值域",
+        "三角函数值域",
         "无理函数的值域"
       ],
       "topic": "exponential"
     },
     {
-      "id": "kp-093",
+      "id": "kp-102",
       "name": "面面垂直",
       "aliases": [
         "面面垂直的判定",
@@ -843,28 +918,19 @@
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-094",
+      "id": "kp-103",
       "name": "平方关系",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-095",
-      "name": "取值范围",
-      "aliases": [
-        "数量积的取值范围",
-        "omega 取值范围"
-      ],
-      "topic": "vector"
-    },
-    {
-      "id": "kp-096",
+      "id": "kp-104",
       "name": "条件最值",
       "aliases": [],
       "topic": "mean-inequality"
     },
     {
-      "id": "kp-097",
+      "id": "kp-105",
       "name": "图象识别",
       "aliases": [
         "图象的识别"
@@ -872,7 +938,7 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-098",
+      "id": "kp-106",
       "name": "因式分解",
       "aliases": [
         "因式分解定根"
@@ -880,31 +946,25 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-099",
+      "id": "kp-107",
       "name": "圆上动点",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-100",
-      "name": "锐角三角形",
-      "aliases": [],
-      "topic": "triangle"
-    },
-    {
-      "id": "kp-101",
+      "id": "kp-108",
       "name": "象限定符号",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-102",
+      "id": "kp-109",
       "name": "正切恒等式",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-103",
+      "id": "kp-110",
       "name": "对数函数图象",
       "aliases": [
         "指数函数与对数函数的图象"
@@ -912,7 +972,7 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-104",
+      "id": "kp-111",
       "name": "二次函数最值",
       "aliases": [
         "动区间上的二次函数最值",
@@ -921,7 +981,7 @@
       "topic": "logic"
     },
     {
-      "id": "kp-105",
+      "id": "kp-112",
       "name": "抽象函数定义域",
       "aliases": [
         "函数的定义域",
@@ -930,19 +990,19 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-106",
+      "id": "kp-113",
       "name": "对数函数的单调性",
       "aliases": [],
       "topic": "logarithm"
     },
     {
-      "id": "kp-107",
+      "id": "kp-114",
       "name": "集合元素的互异性",
       "aliases": [],
       "topic": "set"
     },
     {
-      "id": "kp-108",
+      "id": "kp-115",
       "name": "数量积的坐标运算",
       "aliases": [
         "数量积坐标运算"
@@ -950,7 +1010,7 @@
       "topic": "vector"
     },
     {
-      "id": "kp-109",
+      "id": "kp-116",
       "name": "乘1法",
       "aliases": [
         "乘 1 法"
@@ -958,33 +1018,35 @@
       "topic": "mean-inequality"
     },
     {
-      "id": "kp-110",
+      "id": "kp-117",
       "name": "基底",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-111",
+      "id": "kp-118",
       "name": "面积",
       "aliases": [
         "表面积",
         "侧面积",
         "等面积法",
         "弓形面积",
-        "面积法"
+        "面积法",
+        "面积分割"
       ],
       "topic": "vector"
     },
     {
-      "id": "kp-112",
+      "id": "kp-119",
       "name": "投影",
       "aliases": [
+        "投影定理",
         "投影向量"
       ],
       "topic": "vector"
     },
     {
-      "id": "kp-113",
+      "id": "kp-120",
       "name": "定义域",
       "aliases": [
         "定义域对称",
@@ -1008,7 +1070,7 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-114",
+      "id": "kp-121",
       "name": "方程组法",
       "aliases": [
         "方程组",
@@ -1018,13 +1080,13 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-115",
+      "id": "kp-122",
       "name": "根的分布",
       "aliases": [],
       "topic": "quadratic"
     },
     {
-      "id": "kp-116",
+      "id": "kp-123",
       "name": "解的个数",
       "aliases": [
         "整数解个数"
@@ -1032,13 +1094,7 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-117",
-      "name": "面积比",
-      "aliases": [],
-      "topic": "vector"
-    },
-    {
-      "id": "kp-118",
+      "id": "kp-124",
       "name": "奇偶性",
       "aliases": [
         "对数的奇偶性",
@@ -1053,19 +1109,19 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-119",
+      "id": "kp-125",
       "name": "投影式",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-120",
+      "id": "kp-126",
       "name": "弦化切",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-121",
+      "id": "kp-127",
       "name": "抽象函数",
       "aliases": [
         "抽象函数不等式",
@@ -1075,7 +1131,7 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-122",
+      "id": "kp-128",
       "name": "对号函数",
       "aliases": [
         "对号函数的单支",
@@ -1084,7 +1140,7 @@
       "topic": "function-range"
     },
     {
-      "id": "kp-123",
+      "id": "kp-129",
       "name": "复合函数",
       "aliases": [
         "复合函数不等式",
@@ -1095,25 +1151,25 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-124",
+      "id": "kp-130",
       "name": "共线定理",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-125",
+      "id": "kp-131",
       "name": "和角公式",
       "aliases": [],
       "topic": "triangle"
     },
     {
-      "id": "kp-126",
+      "id": "kp-132",
       "name": "换底公式",
       "aliases": [],
       "topic": "logarithm"
     },
     {
-      "id": "kp-127",
+      "id": "kp-133",
       "name": "解不等式",
       "aliases": [
         "单调性解不等式",
@@ -1125,7 +1181,7 @@
       "topic": "function-range"
     },
     {
-      "id": "kp-128",
+      "id": "kp-134",
       "name": "异面直线",
       "aliases": [
         "异面直线判定",
@@ -1134,7 +1190,7 @@
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-129",
+      "id": "kp-135",
       "name": "不等式的性质",
       "aliases": [
         "不等式性质"
@@ -1142,21 +1198,13 @@
       "topic": "quadratic"
     },
     {
-      "id": "kp-130",
-      "name": "三角形面积",
-      "aliases": [
-        "正三角形面积"
-      ],
-      "topic": "vector"
-    },
-    {
-      "id": "kp-131",
+      "id": "kp-136",
       "name": "垂直的向量表示",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-132",
+      "id": "kp-137",
       "name": "二次函数的值域",
       "aliases": [
         "二次函数值域"
@@ -1164,7 +1212,7 @@
       "topic": "mean-inequality"
     },
     {
-      "id": "kp-133",
+      "id": "kp-138",
       "name": "命题真假判断",
       "aliases": [
         "命题真假",
@@ -1173,7 +1221,13 @@
       "topic": "logic"
     },
     {
-      "id": "kp-134",
+      "id": "kp-139",
+      "name": "三角恒等变换",
+      "aliases": [],
+      "topic": "triangle"
+    },
+    {
+      "id": "kp-140",
       "name": "指数函数图象",
       "aliases": [
         "指数函数的图象与性质"
@@ -1181,49 +1235,56 @@
       "topic": "exponential"
     },
     {
-      "id": "kp-135",
-      "name": "元素与集合的关系",
-      "aliases": [],
-      "topic": "set"
-    },
-    {
-      "id": "kp-136",
-      "name": "指数函数的图像与性质",
-      "aliases": [],
-      "topic": "exponential"
-    },
-    {
-      "id": "kp-137",
-      "name": "圆",
-      "aliases": [],
-      "topic": "vector"
-    },
-    {
-      "id": "kp-138",
-      "name": "补集",
-      "aliases": [
-        "集合的补集"
-      ],
-      "topic": "set"
-    },
-    {
-      "id": "kp-139",
-      "name": "轨迹",
-      "aliases": [],
-      "topic": "vector"
-    },
-    {
-      "id": "kp-140",
-      "name": "夹角",
-      "aliases": [
-        "夹角公式",
-        "夹角相等",
-        "已知两边及夹角"
-      ],
-      "topic": "vector"
-    },
-    {
       "id": "kp-141",
+      "name": "集合综合",
+      "aliases": [
+        "被除数与余数",
+        "并集",
+        "补集",
+        "德摩根定律",
+        "点的集合",
+        "二次方程根的个数",
+        "二元二次不等式的整数解",
+        "含参二次方程",
+        "含参问题",
+        "含绝对值的方程",
+        "集合的表示方法",
+        "集合的并集",
+        "集合的补集",
+        "集合的符号表示",
+        "集合的含义",
+        "集合的基数",
+        "集合的交并补运算",
+        "集合的交并运算",
+        "集合元素的确定性",
+        "集合中元素的个数",
+        "列举法",
+        "描述法",
+        "区间",
+        "区间端点",
+        "容斥原理",
+        "实际问题建模",
+        "数集",
+        "数轴取交",
+        "韦恩图",
+        "韦恩图应用",
+        "一元二次方程根的个数",
+        "阴影区域表示",
+        "用样本估计总体",
+        "有限集与无限集",
+        "元素归属",
+        "元素与集合的关系",
+        "元素之和",
+        "整除性",
+        "整数按余数分类",
+        "直线与圆的位置关系",
+        "组合计数",
+        "venn图"
+      ],
+      "topic": "set"
+    },
+    {
+      "id": "kp-142",
       "name": "平面向量综合",
       "aliases": [
         "参数求值",
@@ -1242,10 +1303,13 @@
         "共线排除",
         "共线判定",
         "共线条件",
+        "轨迹",
         "基向量",
+        "夹角",
+        "夹角公式",
+        "夹角相等",
         "建系",
         "建系法",
-        "角平分线",
         "零向量",
         "零向量讨论",
         "模的平方",
@@ -1256,7 +1320,6 @@
         "平面向量基本定理",
         "平行向量",
         "三等分点",
-        "三角恒等变换",
         "三角形的三线",
         "三角形法则",
         "三角形内角范围",
@@ -1277,24 +1340,22 @@
         "行列式",
         "阴影区域",
         "有向线段",
+        "圆",
         "圆上三点",
         "圆与直线相切",
         "整体平方",
         "正方形",
         "正六边形",
-        "直角三角形中线",
         "中垂线",
         "中点公式",
         "中点向量",
-        "中线",
-        "中线向量",
         "重心",
         "重心坐标"
       ],
       "topic": "vector"
     },
     {
-      "id": "kp-142",
+      "id": "kp-143",
       "name": "立体几何综合",
       "aliases": [
         "半圆",
@@ -1374,7 +1435,7 @@
       "topic": "solid-geometry"
     },
     {
-      "id": "kp-143",
+      "id": "kp-144",
       "name": "函数概念综合",
       "aliases": [
         "不等式组",
@@ -1459,7 +1520,32 @@
       "topic": "function-concept"
     },
     {
-      "id": "kp-144",
+      "id": "kp-145",
+      "name": "复数综合",
+      "aliases": [
+        "纯虚数",
+        "棣莫弗定理",
+        "辐角主值",
+        "复平面",
+        "复平面轨迹",
+        "复数乘除",
+        "复数乘法",
+        "复数方程",
+        "复数概念",
+        "复数轨迹",
+        "复数三角形式",
+        "复数相等",
+        "复数运算",
+        "共轭根",
+        "欧拉公式",
+        "三角函数范围",
+        "实系数一元二次方程",
+        "虚数单位"
+      ],
+      "topic": "complex"
+    },
+    {
+      "id": "kp-146",
       "name": "函数奇偶性综合",
       "aliases": [
         "按定义验证",
@@ -1545,7 +1631,7 @@
       "topic": "parity"
     },
     {
-      "id": "kp-145",
+      "id": "kp-147",
       "name": "解三角形综合",
       "aliases": [
         "半角公式",
@@ -1600,6 +1686,7 @@
         "角度与弧度的互化",
         "解方程",
         "解三角不等式",
+        "解三角形",
         "解三角形应用",
         "解析式还原",
         "开方取绝对值",
@@ -1637,6 +1724,7 @@
         "三角函数定义",
         "三角函数线",
         "三角恒等式",
+        "三角形高",
         "三角形内角和",
         "三角形形状",
         "三角形形状判断",
@@ -1666,11 +1754,13 @@
         "相位条件",
         "相位与周期",
         "向量法",
+        "向量平方",
         "象限角的判定",
         "象限角与轴线角",
         "象限内的取值",
         "象限与函数值大小",
         "仰角",
+        "已知两边及夹角",
         "已知两边一角",
         "已知两角一边",
         "已知三边求角",
@@ -1721,7 +1811,7 @@
       "topic": "triangle"
     },
     {
-      "id": "kp-146",
+      "id": "kp-148",
       "name": "衔接基础综合",
       "aliases": [
         "穿根法",
@@ -1746,7 +1836,7 @@
       "topic": "bridging"
     },
     {
-      "id": "kp-147",
+      "id": "kp-149",
       "name": "常用逻辑用语综合",
       "aliases": [
         "存在量词",
@@ -1775,7 +1865,7 @@
       "topic": "logic"
     },
     {
-      "id": "kp-148",
+      "id": "kp-150",
       "name": "函数单调性综合",
       "aliases": [
         "按参数分类",
@@ -1817,7 +1907,7 @@
       "topic": "monotonicity"
     },
     {
-      "id": "kp-149",
+      "id": "kp-151",
       "name": "指数函数综合",
       "aliases": [
         "乘法公式",
@@ -1839,7 +1929,7 @@
       "topic": "exponential"
     },
     {
-      "id": "kp-150",
+      "id": "kp-152",
       "name": "二次函数与不等式综合",
       "aliases": [
         "端点函数值",
@@ -1878,53 +1968,7 @@
       "topic": "quadratic"
     },
     {
-      "id": "kp-151",
-      "name": "集合综合",
-      "aliases": [
-        "被除数与余数",
-        "并集",
-        "德摩根定律",
-        "点的集合",
-        "二次方程根的个数",
-        "二元二次不等式的整数解",
-        "含参二次方程",
-        "含参问题",
-        "含绝对值的方程",
-        "集合的表示方法",
-        "集合的并集",
-        "集合的符号表示",
-        "集合的含义",
-        "集合的基数",
-        "集合的交并补运算",
-        "集合的交并运算",
-        "集合元素的确定性",
-        "集合中元素的个数",
-        "列举法",
-        "描述法",
-        "区间",
-        "区间端点",
-        "容斥原理",
-        "实际问题建模",
-        "数集",
-        "数轴取交",
-        "韦恩图",
-        "韦恩图应用",
-        "一元二次方程根的个数",
-        "阴影区域表示",
-        "用样本估计总体",
-        "有限集与无限集",
-        "元素归属",
-        "元素之和",
-        "整除性",
-        "整数按余数分类",
-        "直线与圆的位置关系",
-        "组合计数",
-        "venn图"
-      ],
-      "topic": "set"
-    },
-    {
-      "id": "kp-152",
+      "id": "kp-153",
       "name": "对数函数综合",
       "aliases": [
         "不等式的等价变形",
@@ -1949,7 +1993,7 @@
       "topic": "logarithm"
     },
     {
-      "id": "kp-153",
+      "id": "kp-154",
       "name": "基本不等式综合",
       "aliases": [
         "拆分凑项",
@@ -1988,7 +2032,7 @@
       "topic": "mean-inequality"
     },
     {
-      "id": "kp-154",
+      "id": "kp-155",
       "name": "幂函数综合",
       "aliases": [
         "常见幂函数图象",
@@ -2017,7 +2061,7 @@
       "topic": "power-function"
     },
     {
-      "id": "kp-155",
+      "id": "kp-156",
       "name": "函数值域综合",
       "aliases": [
         "对称轴与区间的位置",

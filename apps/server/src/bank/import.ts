@@ -23,7 +23,7 @@ import type { ErrorLabel, Question } from '../types'
 const TOPICS = new Set([
   'bridging', 'set', 'logic', 'quadratic', 'mean-inequality', 'function-concept',
   'function-range', 'monotonicity', 'parity', 'power-function', 'exponential',
-  'logarithm', 'vector', 'triangle', 'solid-geometry',
+  'logarithm', 'complex', 'vector', 'triangle', 'solid-geometry',
 ])
 const TYPES = new Set(['single_choice', 'multi_choice', 'fill_blank', 'solution', 'true_false'])
 const SOURCE_TYPES = new Set(['self_built', 'textbook', 'exam', 'other'])

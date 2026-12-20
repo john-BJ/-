@@ -2,6 +2,34 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.3] - 2026-12-20
+
+基线 `0.9.2`（`18822b5`）。把尚未导入正式站的春季第 5–7 讲题库（64 题）经管理接口导入正式题库，并补齐新专题 `complex` 的类型、校验、界面与文档登记；同步重建知识标签词表。
+
+### 修改内容
+
+- 题库数据：`assets/bank/questions.json` 由 937 题增至 **1001 题**（经 `imp_20261220_001` 提交，`insert 64 / update 0 / unchanged 0`，预检 `E=0 W=0`）。新增题目为春季第 5–7 讲：复数 `M-CPX-001～031`（31 题，专题 `complex`）与解三角形 `M-TRI-079～111`（33 题，专题 `triangle`）。
+- 新增专题枚举 `complex`：`apps/server/src/types.ts`（`Topic`）、`apps/server/src/bank/loader.ts`（`TOPIC_VALUES`）、`apps/server/src/bank/import.ts`（`TOPICS`）、`apps/web/src/pages/BankView.tsx`（`TOPIC_LABEL` 显示「复数」）、`scripts/build-bank-file.mjs`、`scripts/build-tag-dict.mjs`。
+- 规范文档：`docs/question-bank-data-spec.md` §4.4 补录 `complex`（复数：概念、四则运算、几何意义；春季 5–6）。
+- 知识标签词表：重建 `assets/bank/knowledge-tags.json`，原始标签 1182 种 → 156 个规范标签 / 1042 个别名（原 155 / 1007），映射率 100%，单词条占比 0。
+- 本地台账：`data/bank/` 保留本次备份 `questions.20261220T125035.json`、导入报告与审计日志（不入库）。
+
+### 导入后统计
+
+- 专题：`complex` 31；`triangle` 214 → 247；其余 14 个专题不变，共 16 个专题。
+- 难度：1/2/3 = 124 / 439 / 438；题型：`solution` 176 / `single_choice` 447 / `fill_blank` 272 / `multi_choice` 106；题图仍为 57 处（本次新增题无题图）。
+
+### 验证
+
+- 导入预检：`total=64 valid=64 E=0 W=0`，`preview={insert:64, update:0, unchanged:0, skip:0}`；提交后 `/api/admin/bank/stats` 显示 `total=1001`，`/api/bank/questions?topic=complex` 返回 31 题。
+- `pnpm --filter @cuoti/server typecheck`、`pnpm --filter @cuoti/web exec tsc --noEmit`、`pnpm run build`、`pnpm run check:secrets` 全部通过。
+- `pnpm run test:unit`：112/112 通过（使用独立 `DATA_DIR`）；`pnpm run check:formulas`：1001 题 / 6216 字段，0 失败；`node scripts/build-tag-dict.mjs --check` 通过。
+- 页面标题随 `package.json` 自动变为 `错题本 · 费曼融合 V0.9.3`。
+
+### 兼容性
+
+- 仅新增题库数据与专题枚举，不修改判题口径、接口字段与数据结构；旧 `db.json`、旧记录与既有题目无需迁移。
+
 ## [0.9.2] - 2026-12-20
 
 基线 `0.9.1`（`cc1d2ae`）。移除拍照后的裁剪/压缩流程，改为原图直传；经真实 OCR 接口基准测试达标，保留 OCR 通道。

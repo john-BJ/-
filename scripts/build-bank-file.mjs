@@ -29,7 +29,7 @@ const COPY_FIGURES = !args.includes('--no-figures')
 const TOPICS = [
   'bridging', 'set', 'logic', 'quadratic', 'mean-inequality', 'function-concept',
   'function-range', 'monotonicity', 'parity', 'power-function', 'exponential',
-  'logarithm', 'vector', 'triangle', 'solid-geometry',
+  'logarithm', 'complex', 'vector', 'triangle', 'solid-geometry',
 ]
 const LABEL_MAP = {
   concept_misuse: '概念误用',

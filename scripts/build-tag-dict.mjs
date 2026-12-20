@@ -34,6 +34,7 @@ const TOPIC_ZH = {
   quadratic: '二次函数与不等式',
   'function-range': '函数值域',
   logarithm: '对数函数',
+  complex: '复数',
   'solid-geometry': '立体几何',
   triangle: '解三角形',
   vector: '平面向量',
