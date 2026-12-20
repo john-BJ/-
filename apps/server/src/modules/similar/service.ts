@@ -12,7 +12,7 @@ import { supplementOnline, type OnlineSupplementOutcome } from './online'
  * 类似题推荐服务（T3 + T4）。
  *
  * 1) 从批改记录取知识标签（grade.knowledge_points → locate.knowledge_points），为空报 400 NO_KNOWLEDGE_TAGS；
- * 2) 在题库（937）+ 用户题池里按规范标签检索打分（rankSimilarQuestions，纯函数）；
+ * 2) 在题库（数学 1001 + 物理 1626）+ 用户题池里按规范标签检索打分（rankSimilarQuestions，纯函数；题库候选按同学科过滤）；
  * 3) 高置信候选 < minResults 时调用 T4 的 supplementOnline 联网补充；
  * 4) 合并：题库项在前（高置信优先保留，为联网项腾出至多 maxExtra 个位置），总量 ≤ limit；
  * 5) 结果按 grade_task_id 缓存（similar_recommendations，TTL 24h；在线失败 5 分钟内不重试）。
@@ -29,9 +29,10 @@ type StoredResult = { result: SimilarResult; online_failed_until?: string | null
 
 const ONLINE_FAIL_MS = 5 * 60 * 1000
 
-function candidatePool(): { candidates: SimilarCandidate[]; total: number } {
+function candidatePool(subject?: 'math' | 'physics' | null): { candidates: SimilarCandidate[]; total: number } {
+  // 同学科隔离：数学错题只从数学题库找同类题，物理错题只从物理题库找（用户题池不受限）
   const bank: SimilarCandidate[] = bankQuestionsFresh()
-    .filter((q) => q.status !== 'archived' && q.stem_plain)
+    .filter((q) => q.status !== 'archived' && q.stem_plain && (!subject || q.subject === subject))
     .map((q) => ({
       id: q.question_id,
       question_id: q.question_id,
@@ -155,7 +156,8 @@ export async function recommendSimilar(opts: RecommendOptions): Promise<SimilarR
 
   const trace: CallTrace[] = []
   const tBank = Date.now()
-  const { candidates, total } = candidatePool()
+  // T4 候选池按学科隔离（仅题库；用户题池保留）
+  const { candidates, total } = candidatePool(bankQ?.subject ?? null)
   const bank: RankedSimilar = rankSimilarQuestions(question, candidates, { limit, high, margin })
   const bankMs = Date.now() - tBank
 

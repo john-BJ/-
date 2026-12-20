@@ -5,7 +5,7 @@ import path from 'node:path'
 import { loadTagDict, normalizeKnowledgeTags, resolveKnowledgeTags, tagDictFile, tagNormKey } from '../../apps/server/src/modules/knowledge/tagging'
 import { getTagging, startTagging, __resetTaggingCache } from '../../apps/server/src/modules/knowledge/prefetch'
 
-test('受控词表：规模 ≤ 300 且 937 题标签 100% 可映射（别名合并）', () => {
+test('受控词表：规模 ≤ 300 且数学题库标签 100% 可映射（别名合并）', () => {
   const { tags, lookup } = loadTagDict()
   assert.ok(tags.length > 0, '词表应为空文件缺失')
   assert.ok(tags.length <= 300, `canonical=${tags.length} 超过 300`)
@@ -13,14 +13,14 @@ test('受控词表：规模 ≤ 300 且 937 题标签 100% 可映射（别名合
   const raw = JSON.parse(fs.readFileSync(bankFile, 'utf8'))
   const qs = Array.isArray(raw) ? raw : raw.questions
   let total = 0
-  for (const q of qs) {
+  for (const q of qs.filter((x: any) => x.subject === 'math' || !x.subject)) {
     for (const k of q.knowledge_points ?? []) {
       total++
       const hit = lookup.get(k) ?? lookup.get(tagNormKey(k))
       assert.ok(hit, `未映射标签：${k}`)
     }
   }
-  assert.ok(total >= 937, '题库标签总数应 ≥ 937')
+  assert.ok(total >= 1001, '数学题库标签总数应 ≥ 1001')
 })
 
 test('归一化：别名与归一化键都映射到规范名，并去重保序', () => {

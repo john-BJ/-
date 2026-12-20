@@ -11,6 +11,9 @@ import { effectiveMode } from '../env'
 export default async function metaRoutes(app: FastifyInstance) {
   app.get('/api/meta', async () => {
     const topicCounts = bankTopicCounts()
+    const allBank = bankQuestionsFresh()
+    const mathQuestions = allBank.filter((q) => q.subject === 'math').length
+    const physicsQuestions = allBank.filter((q) => q.subject === 'physics').length
     return {
       mode: gatewayMode(),
       is_mock: effectiveMode === 'mock',
@@ -23,7 +26,8 @@ export default async function metaRoutes(app: FastifyInstance) {
         question_id: s.question_id,
       })),
       bank: {
-        math_questions: bankInfo().count,
+        math_questions: mathQuestions,
+        physics_questions: physicsQuestions,
         demo_questions: allQuestions().length - bankInfo().count,
         exponential: topicCounts.exponential ?? 0,
         logarithm: topicCounts.logarithm ?? 0,
@@ -59,8 +63,10 @@ export default async function metaRoutes(app: FastifyInstance) {
   app.get('/api/bank/questions', async (req) => {
     const q = (req.query as any) ?? {}
     const topic = typeof q.topic === 'string' && q.topic ? q.topic : undefined
+    const subject = q.subject === 'math' || q.subject === 'physics' ? (q.subject as 'math' | 'physics') : undefined
     const all = bankQuestionsFresh()
-    const filtered = topic ? all.filter((x) => x.topic === topic) : all
+    const scoped = subject ? all.filter((x) => x.subject === subject) : all
+    const filtered = topic ? scoped.filter((x) => x.topic === topic) : scoped
     const total = filtered.length
     const rawLimit = Number(q.limit)
     const rawOffset = Number(q.offset)
@@ -73,8 +79,8 @@ export default async function metaRoutes(app: FastifyInstance) {
       offset,
       limit: hasPaging ? limit : total,
       items,
-      /** 专题分布，前端筛选器直接用，避免二次请求 */
-      topics: bankTopicCounts(),
+      /** 专题分布（未指定 subject 时为全库，指定后仅该学科），前端筛选器直接用 */
+      topics: bankTopicCounts(subject),
       bank: { ok: bankInfo().ok, count: bankInfo().count, loaded_at: bankInfo().loaded_at },
     }
   })

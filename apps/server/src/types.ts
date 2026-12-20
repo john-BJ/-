@@ -8,6 +8,11 @@
 
 /* ---------------------------------- 通用 ---------------------------------- */
 
+import type { QuestionSubject, Topic } from './bank/topics'
+
+export type { MathTopic, PhysicsTopic, QuestionSubject } from './bank/topics'
+export type { Topic }
+
 export type ErrorLabel =
   | '概念误用'
   | '条件遗漏'
@@ -362,7 +367,7 @@ export interface StandardSolution {
 
 export interface Question {
   question_id: string
-  subject: 'math'
+  subject: QuestionSubject
   topic: Topic
   chapter: string
   stem: string // 含 $...$ 的富文本
@@ -392,24 +397,7 @@ export interface Question {
   status?: 'active' | 'archived'
 }
 
-/** 题库规范 v1.1 §4.4：一个 topic 对应讲义一个连续单元 */
-export type Topic =
-  | 'bridging'
-  | 'set'
-  | 'logic'
-  | 'quadratic'
-  | 'mean-inequality'
-  | 'function-concept'
-  | 'function-range'
-  | 'monotonicity'
-  | 'parity'
-  | 'power-function'
-  | 'exponential'
-  | 'logarithm'
-  | 'complex'
-  | 'vector'
-  | 'triangle'
-  | 'solid-geometry'
+/** 题库规范 v1.1 §4.4：一个 topic 对应讲义一个连续单元（数学 16 + 物理 89，见 bank/topics.ts） */
 
 export interface LocateResult {
   hit: boolean

@@ -30,6 +30,15 @@
 
 - 仅新增题库数据与专题枚举，不修改判题口径、接口字段与数据结构；旧 `db.json`、旧记录与既有题目无需迁移。
 
+### 追加（同日，版本不变）：物理题库导入与物理学科支持
+
+- 题库数据：`assets/bank/questions.json` 由 1001 题增至 **2627 题**（89 个物理专题文件合并为 `data/bank/inbox/x物理题库89专题1626题.json`，经 `imp_20261220_002` 预检 1626/1626 有效、0 错误后 `upsert` 提交，`insert 1626 / update 0`）。新增物理题 `P-*` 共 1626 题，覆盖高一至高二 89 个物理专题（力学、电磁学、电路实验、热学、光学、近代物理等）。
+- 新增物理学科：新增 `apps/server/src/bank/topics.ts` 统一登记数学 16 + 物理 89 个专题；`Question.subject` 扩为 `math | physics`；导入器按学科校验（`E-SUBJECT`）；`/api/bank/questions` 支持 `subject` 参数，`/api/meta` 返回 `physics_questions`；题库页新增「物理」页签（89 个专题中文筛选）；类似题候选按已定位题目的学科隔离。
+- 题图：物理题图 1240 处复制至运行目录 `data/bank/figures/`（全库 57 → 1297 处，`/figures/` 挂载实测 200；运行目录不入库，新环境部署需随题库一并放置），备份 `questions.20261220T140022.json`。
+- 公式渲染规范化：物理题库裸排中文上下标（`F_总`、`M_羲和`、`L_{有效}` 等）统一为 KaTeX 可渲染的 `_{\text{…}}` / `^{\text{…}}` 形态，共修正 302 题 / 1083 处（填空横线 `____` 加保护，不改题目语义）。
+- 验证：`pnpm run check:formulas` 全库 **2627 题 / 18176 字段 0 失败**（修复前 227 处失败片段、56 题）；`test:unit` 112/112（独立 `DATA_DIR`）、server typecheck、web `tsc --noEmit`、`pnpm run build`、`check:secrets` 全部通过；本地服务 `/api/meta` 返回 `math_questions=1001 / physics_questions=1626`。
+- 兼容性：仅新增题库数据与 `subject` 枚举扩展，判题口径、接口字段与旧记录均不变。
+
 ## [0.9.2] - 2026-12-20
 
 基线 `0.9.1`（`cc1d2ae`）。移除拍照后的裁剪/压缩流程，改为原图直传；经真实 OCR 接口基准测试达标，保留 OCR 通道。

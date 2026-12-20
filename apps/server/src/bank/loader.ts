@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import { env } from '../env'
 import { logger } from '../lib/logger'
 import { normalize } from '../lib/similarity'
+import { TOPIC_SET } from './topics'
 import type { ErrorLabel, Question, Topic } from '../types'
 
 /**
@@ -221,10 +222,11 @@ export function bankQuestionsFresh(): Question[] {
   return s.items
 }
 
-/** 题库专题分布统计 */
-export function bankTopicCounts(): Record<string, number> {
+/** 题库专题分布统计（可按 subject 限定） */
+export function bankTopicCounts(subject?: string): Record<string, number> {
   const out: Record<string, number> = {}
   for (const q of bankQuestions()) {
+    if (subject && q.subject !== subject) continue
     const t = String(q.topic)
     out[t] = (out[t] ?? 0) + 1
   }
@@ -232,13 +234,7 @@ export function bankTopicCounts(): Record<string, number> {
 }
 
 export function isKnownTopic(topic: string): topic is Topic {
-  return TOPIC_VALUES.has(topic)
+  return TOPIC_SET.has(topic)
 }
-
-const TOPIC_VALUES = new Set<string>([
-  'bridging', 'set', 'logic', 'quadratic', 'mean-inequality', 'function-concept',
-  'function-range', 'monotonicity', 'parity', 'power-function', 'exponential',
-  'logarithm', 'complex', 'vector', 'triangle', 'solid-geometry',
-])
 
 export const BANK_FILE_PATH = () => path.resolve(env.bankFile)

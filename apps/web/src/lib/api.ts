@@ -374,8 +374,9 @@ export const api = {
 
   graph: (subject: 'math' | 'physics') => request<SubjectGraph>(`/bank/graph?subject=${subject}`),
 
-  questions: (params: { topic?: string; limit?: number; offset?: number } = {}) => {
+  questions: (params: { subject?: 'math' | 'physics'; topic?: string; limit?: number; offset?: number } = {}) => {
     const qs = new URLSearchParams()
+    if (params.subject) qs.set('subject', params.subject)
     if (params.topic) qs.set('topic', params.topic)
     if (params.limit) qs.set('limit', String(params.limit))
     if (params.offset) qs.set('offset', String(params.offset))

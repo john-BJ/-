@@ -7,6 +7,7 @@
  *  3) 其余标签：若受控标签名是其子串（或反之，长度≥3）→ 归入该标签（aliases）；
  *  4) 仍无法归入的 → 归入所属专题的「XX综合」兜底标签（aliases）。
  *
+ * 受控词表仅由数学题库生成（`subject === 'math'`）；物理题库知识点体系独立，不混入数学词表。
  * 用法：node scripts/build-tag-dict.mjs [--check]
  *   --check 只打印统计并校验阈值（canonical ≤ 300、映射率 100%、单词条占比 ≤ 15%），不写文件。
  */
@@ -196,7 +197,8 @@ export function buildDictionary(questions) {
 
 function main() {
   const checkOnly = process.argv.includes('--check')
-  const questions = loadBank()
+  // 物理题库（subject=physics）知识点不参与数学受控词表；未写 subject 的旧数据按 math 处理
+  const questions = loadBank().filter((q) => q.subject === 'math' || !q.subject)
   const { dict, stats } = buildDictionary(questions)
   const problems = []
   if (stats.canonical_count > MAX_CANONICAL) problems.push(`canonical_count=${stats.canonical_count} > ${MAX_CANONICAL}`)

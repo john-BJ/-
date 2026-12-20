@@ -376,7 +376,7 @@ export interface Meta {
   is_mock: boolean
   error_labels: ErrorLabel[]
   samples: { sample_id: string; title: string; tag: string; image_url: string; question_id: string | null }[]
-  bank: { math_questions: number; exponential: number; logarithm: number }
+  bank: { math_questions: number; physics_questions?: number; exponential: number; logarithm: number }
   features: Record<string, boolean>
 }
 

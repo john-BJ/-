@@ -5,6 +5,7 @@ import { env } from '../env'
 import { ApiError } from '../lib/errors'
 import { logger } from '../lib/logger'
 import { normalizeQuestion, reloadBank } from './loader'
+import { TOPIC_SET } from './topics'
 import type { ErrorLabel, Question } from '../types'
 
 /**
@@ -20,11 +21,6 @@ import type { ErrorLabel, Question } from '../types'
 
 /* ---------------------------------- 常量 ---------------------------------- */
 
-const TOPICS = new Set([
-  'bridging', 'set', 'logic', 'quadratic', 'mean-inequality', 'function-concept',
-  'function-range', 'monotonicity', 'parity', 'power-function', 'exponential',
-  'logarithm', 'complex', 'vector', 'triangle', 'solid-geometry',
-])
 const TYPES = new Set(['single_choice', 'multi_choice', 'fill_blank', 'solution', 'true_false'])
 const SOURCE_TYPES = new Set(['self_built', 'textbook', 'exam', 'other'])
 const LABELS = new Set<ErrorLabel>([
@@ -286,8 +282,8 @@ function validateOne(raw: unknown, item: number, ctx: ParseCtx): Question | null
   if (q.schema_version !== '1.2') {
     E(ctx, 'E-SCHEMA-VERSION', qid, `schema_version 必须为 1.2（实际 ${String(q.schema_version)}）`, 'schema_version', item)
   }
-  if (q.subject !== 'math') E(ctx, 'E-SUBJECT', qid, '当前仅支持 math', 'subject', item)
-  if (typeof q.topic !== 'string' || !TOPICS.has(q.topic)) {
+  if (q.subject !== 'math' && q.subject !== 'physics') E(ctx, 'E-SUBJECT', qid, '当前仅支持 math / physics', 'subject', item)
+  if (typeof q.topic !== 'string' || !TOPIC_SET.has(q.topic)) {
     E(ctx, 'E-TOPIC', qid, `topic=${String(q.topic)} 不在专题枚举`, 'topic', item)
   }
   const chapter = typeof q.chapter === 'string' ? q.chapter : ''
@@ -832,6 +828,7 @@ export function bankStats() {
     bytes: fs.existsSync(env.bankFile) ? fs.statSync(env.bankFile).size : 0,
     sha256: fs.existsSync(env.bankFile) ? sha256(fs.readFileSync(env.bankFile)) : null,
     by_topic: count((q) => q.topic),
+    by_subject: count((q) => q.subject ?? 'math'),
     by_difficulty: count((q) => q.difficulty),
     by_type: count((q) => q.question_type ?? 'unknown'),
     figures: items.reduce((n, q) => n + (q.figures?.length ?? 0), 0),
