@@ -44,6 +44,20 @@ interface Ctx {
   node: SolutionNode | null
   /** T2：题干（用于探针池按 stem_hash 兜底取题） */
   stem: string
+  /** 原题图片 id（沿 批改→确认→识别 回查；复制错题/旧记录可为空） */
+  image_id: string | null
+}
+
+/** 原题图片回查：grading → confirm → recognition.image_id；复制错题回溯到原批改 */
+function resolveOriginImageId(ownerId: string, gradeTaskId: string, depth = 0): string | null {
+  if (depth > 3) return null
+  const g = repo.getGrading(gradeTaskId)
+  if (!g || g.owner_id !== ownerId) return null
+  const sol = repo.getConfirmation(g.confirm_id)
+  const rec = sol ? repo.getRecognition(sol.task_id) : undefined
+  if (rec?.image_id && rec.owner_id === ownerId) return rec.image_id
+  if (g.copied_from && g.copied_from !== gradeTaskId) return resolveOriginImageId(ownerId, g.copied_from, depth + 1)
+  return null
 }
 
 function loadCtx(ownerId: string, gradeTaskId: string): Ctx {
@@ -55,7 +69,14 @@ function loadCtx(ownerId: string, gradeTaskId: string): Ctx {
   const label = g.result.error_localization.primary_label
   const badIdx = g.result.node_judgement.findIndex((j) => j.verdict !== 'correct')
   const node = nodes[badIdx >= 0 ? badIdx : 0] ?? null
-  return { grading: g.result, nodes, label, node, stem: String(loc?.stem ?? '') }
+  return {
+    grading: g.result,
+    nodes,
+    label,
+    node,
+    stem: String(loc?.stem ?? ''),
+    image_id: resolveOriginImageId(ownerId, gradeTaskId),
+  }
 }
 
 /**
@@ -111,12 +132,19 @@ function buildSlots(ctx: Ctx, extra: Partial<TemplateSlots> = {}): TemplateSlots
 
 /* --------------------------------- 会话 --------------------------------- */
 
+export interface FeynmanContext {
+  stem: string
+  image_id: string | null
+}
+
 export interface SessionView {
   session: FeynmanSessionRec
   rounds: FeynmanRoundRec[]
   current: FeynmanRoundRec | null
   finished: boolean
   plan_note: string
+  /** 费曼讲解页展示原题用：题干 + 原图 id（缺失时为空串/null） */
+  context: FeynmanContext
 }
 
 export function getSessionView(ownerId: string, sessionId: string): SessionView {
@@ -124,12 +152,20 @@ export function getSessionView(ownerId: string, sessionId: string): SessionView 
   if (!s || s.owner_id !== ownerId) throw new Error('SESSION_NOT_FOUND')
   const rounds = repo.listRounds(sessionId)
   const current = rounds.find((r) => !r.a_text) ?? null
+  let context: FeynmanContext = { stem: '', image_id: null }
+  try {
+    const ctx = loadCtx(ownerId, s.grade_task_id)
+    context = { stem: ctx.stem, image_id: ctx.image_id }
+  } catch {
+    /* 旧会话对应批改缺失时仍可查看，原题区显示占位 */
+  }
   return {
     session: s,
     // C1：追问原文只留在台账（feynman_probes / feynman_rounds），不对用户展示
-    rounds: rounds.map((r) => ({ ...r, q_text: '' })),
-    current: current ? { ...current, q_text: '' } : null,
+    rounds: rounds.map((r) => ({ ...r, q_text: '', image_id: r.image_id ?? null })),
+    current: current ? { ...current, q_text: '', image_id: current.image_id ?? null } : null,
     finished: Boolean(s.finished_at),
+    context,
     plan_note:
       s.rounds_planned === 1
         ? '本题无错因（或全对），只进行 1 轮讲解。'
@@ -203,6 +239,7 @@ export async function startSession(ownerId: string, gradeTaskId: string): Promis
     q_template_id: firstProbe?.template_id ?? plan.templateId,
     a_text: null,
     input_mode: null,
+    image_id: null,
     round_kind: 'ask',
     reask_of: null,
     probe_type: ctx.label ? (firstProbe?.probe_type ?? probeOf(plan.templateId)) : null,
@@ -340,6 +377,7 @@ export async function submitRound(
   answerText: string,
   inputMode: 'text' | 'voice',
   trace: CallTrace[] = [],
+  imageId: string | null = null,
 ): Promise<SubmitResult> {
   const s = repo.getSession(sessionId)
   if (!s || s.owner_id !== ownerId) throw new Error('SESSION_NOT_FOUND')
@@ -348,6 +386,14 @@ export async function submitRound(
   const rounds = repo.listRounds(sessionId)
   const round = rounds.find((r) => !r.a_text)
   if (!round) throw new Error('NO_PENDING_ROUND')
+
+  // 复做过程照片归属校验：只能挂自己上传的图片（仅存档对照，不参与评分）
+  let photoId: string | null = null
+  if (imageId) {
+    const img = repo.getImageOwned(String(imageId), ownerId)
+    if (!img) throw new Error('IMAGE_NOT_FOUND')
+    photoId = img.image_id
+  }
 
   const ctx = loadCtx(ownerId, s.grade_task_id)
   const answer = String(answerText ?? '').slice(0, 2000)
@@ -365,6 +411,7 @@ export async function submitRound(
   repo.updateRound(round.round_id, {
     a_text: answer,
     input_mode: inputMode,
+    image_id: photoId,
     jargon_flag: jargonFlag,
     score:
       score.concept < 0
@@ -409,6 +456,7 @@ export async function submitRound(
       q_template_id: secondProbe?.template_id ?? plan.templateId,
       a_text: null,
       input_mode: null,
+      image_id: null,
       round_kind: 'reask',
       reask_of: round.round_id,
       probe_type: null,

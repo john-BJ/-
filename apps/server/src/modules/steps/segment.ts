@@ -54,13 +54,30 @@ function mergeBBox(list: VisionStep[]): BBox | null {
   return [x, y, x2 - x, y2 - y]
 }
 
+const HAS_CN = /[\u4e00-\u9fff]/
+
+/**
+ * 合并步骤时的 text 清洗：纯公式行（无中文叙述）已有 latex 承载时不再重复写进 text，
+ * 避免识别公式原文混在中文叙述里，确认页渲染成密集符号堆叠。
+ */
+function cleanTextParts(items: VisionStep[]): string {
+  const kept: string[] = []
+  for (const s of items) {
+    const t = String(s.text ?? '').trim()
+    if (!t) continue
+    if (!HAS_CN.test(t) && String(s.latex ?? '').trim()) continue
+    kept.push(t)
+  }
+  return kept.join('；')
+}
+
 export function buildLogicalSteps(lines: VisionStep[], groups: number[][], by: 'rule' | 'ai' = 'rule'): LogicalStep[] {
   const byIdx = new Map(lines.map((l) => [l.idx, l]))
   const out: LogicalStep[] = []
   for (const group of groups) {
     const items = group.map((i) => byIdx.get(i)).filter(Boolean) as VisionStep[]
     if (!items.length) continue
-    const text = items.map((s) => s.text).filter(Boolean).join('；')
+    const text = cleanTextParts(items)
     const latex = items.map((s) => s.latex).filter(Boolean).join('\\\\')
     out.push({
       idx: out.length + 1,

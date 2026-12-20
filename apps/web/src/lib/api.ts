@@ -413,10 +413,15 @@ export const api = {
     request<any>('/feynman/start', { method: 'POST', body: JSON.stringify({ grade_task_id }) }),
   feynmanGet: (session_id: string) => request<any>(`/feynman/${session_id}`),
   feynmanByGrade: (grade_task_id: string) => request<any>(`/feynman/by-grade/${grade_task_id}`),
-  feynmanAnswer: (session_id: string, answer: string, input_mode: 'text' | 'voice' = 'text') =>
+  feynmanAnswer: (
+    session_id: string,
+    answer: string,
+    input_mode: 'text' | 'voice' = 'text',
+    image_id: string | null = null,
+  ) =>
     request<any>(`/feynman/${session_id}/answer`, {
       method: 'POST',
-      body: JSON.stringify({ answer, input_mode }),
+      body: JSON.stringify({ answer, input_mode, image_id }),
     }),
 
   asr: async (file: Blob, filename = 'answer.webm') => {

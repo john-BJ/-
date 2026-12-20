@@ -154,6 +154,8 @@ export interface FeynmanRoundRec {
   q_template_id: string | null
   a_text: string | null
   input_mode: 'text' | 'voice' | null
+  /** 学生复做的解题过程照片（仅存档对照，不参与本轮评分；旧记录缺省为 null） */
+  image_id?: string | null
   round_kind: 'ask' | 'reask'
   reask_of: string | null
   probe_type: string | null

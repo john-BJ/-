@@ -216,7 +216,7 @@ export function LedgerDetailView({
           复制这道题
         </button>
         <button className="btn" onClick={onFeynman}>
-          自查讲解
+          费曼学习·讲解
         </button>
         <button className="btn" onClick={() => void exportPdf()} disabled={pdfBusy}>
           {pdfBusy ? <Spinner /> : null}

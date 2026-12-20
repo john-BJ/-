@@ -2,6 +2,39 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.0] - 2026-12-20
+
+基线 `0.8.9`（`54648f5`）。本轮修复确认页步骤内容「乱码」并升级费曼讲解页（展示原题 + 拍照上传复做过程 + 文案改名）；新增字段均为可选/只增不改，旧数据可直接使用。
+
+### 确认页步骤乱码修复
+
+- `apps/web/src/lib/mixed.ts`：新增 `humanizeLatex()`，把 KaTeX 无法解析的公式降级为可读文本（`\ge→≥`、`\le→≤`、`\ne→≠`、`\frac{a}{b}→(a)/(b)`、`m^{2}→m²`、`x_{1}→x₁`、`\sqrt{x}→√(x)`、`\text{…}` 取内容等），未闭合/未知命令也有可读兜底。
+- `apps/web/src/components/Tex.tsx`：失败降级由「显示 LaTeX 源码」改为 `humanizeLatex` 可读文本 + 保留「公式格式有误」标记；新增 `canRenderTex()` 预检；`MathText` 对预检失败且含中文/全角符号的 math 片段整段按纯文本渲染，不再误挂红标。
+- `apps/server/src/modules/steps/segment.ts`：`buildLogicalSteps()` 合并行时做 text/latex 分离清洗（`cleanTextParts`）——纯公式行（无中文且已有 latex）只并入 `latex`，`text` 仅保留中文叙述与可读文字。
+- `apps/web/src/components/StepCard.tsx` / `styles/app.css`：text 为空但有 latex 时不再显示「（未填写文字）」；`.step-line` 增加 `min-width:0`、`overflow-wrap:anywhere`、`.katex` 正常换行、公式预览限宽横向滚动。
+- 新增 `tests/unit/formula-fallback.test.ts`（6 例：可读化、未闭合公式、空输入、混排切分、步骤清洗与不丢文本）。
+
+### 费曼页：原题展示 + 复做过程拍照上传 + 文案统一
+
+- 服务端 `modules/feynman/service.ts`：`loadCtx()` 新增 `image_id`（沿 `grading → confirm → recognition.image_id` 回查，复制错题回溯 `copied_from`，限深 3）；`SessionView` 新增 `context: { stem, image_id }`，`startSession` / `getSessionView`（`/api/feynman/start`、`/api/feynman/:session_id`、`/api/feynman/by-grade/:grade_task_id`）均下发；旧记录缺失时回退空值不报错，追问原文仍按 C1 抹空 `q_text`。
+- `store/db.ts`：`FeynmanRoundRec` 新增可选 `image_id`；`routes/feynman.ts`：answer 接口接收可选 `image_id`，`submitRound()` 校验 `getImageOwned()` 归属（失败返回 400 `IMAGE_NOT_FOUND`）并随轮次持久化。
+- `apps/web/src/pages/FeynmanView.tsx`：页首新增「原题」区块（`RichText` 渲染题干 + 签名短链原图，点击查看大图，缺数据占位）；答题区新增「📷 拍照上传复做过程」（复用 `prepareImage()` 压缩与 `api.upload()`，触屏小屏附加「页内取景」复用 `CameraCapture`），缩略图可预览/移除/随讲解提交，已提交轮次在「我」气泡内回显照片；图片仅存档对照，不参与评分。
+- 文案「自查讲解」统一改为「费曼学习·讲解」（`FeynmanView.tsx` 标题与轮次标签、`LedgerDetailView.tsx` 入口按钮）。
+- `lib/api.ts`：`feynmanAnswer()` 新增 `image_id` 参数。
+
+### 测试与验收
+
+- `pnpm --filter @cuoti/server typecheck` ✅、`pnpm --filter @cuoti/web exec tsc --noEmit` ✅、`pnpm run build` ✅
+- `pnpm run test:unit` **112/112** ✅（新增 6 例）；`pnpm run check:formulas` ✅（5824 字段 0 失败）
+- 隔离 mock 实例（`PROVIDER_MODE=mock`，独立 `DATA_DIR`）：`qa-full-loop` 8 样本闭合 ✅；接口冒烟验证 `context.stem/image_id` 下发、原图签名、复做照片上传、非法 `image_id` 拒绝、轮次持久化 ✅
+- `pnpm run test:ui` 桌面 + 手机全流程无横向溢出、无 console/page 报错 ✅；浏览器走查费曼页标题/原题/原图/拍照按钮/上传预览均正常 ✅
+
+### 兼容性与注意事项
+
+- 新增字段均为可选/只增不改：旧费曼会话与轮次记录无 `image_id` 时读取为 `null`，前端不显示照片区。
+- `POST /api/feynman/:session_id/answer` 新增可选 `image_id`，不传时行为与旧版一致。
+- 复做过程照片仅存档对照，不参与四维评分与掌握态判定。
+
 ## [0.8.9] - 2026-12-20
 
 基线 `0.8.0`（`24e73af`）。本轮是**纯前端体验与视觉收敛**，不改服务端路由、数据表/字段、判题语义、认证与协议，无需迁移数据。

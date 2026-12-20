@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import katex from 'katex'
-import { splitMixed } from '../lib/mixed'
+import { humanizeLatex, splitMixed } from '../lib/mixed'
 
 interface TexProps {
   latex: string | null | undefined
@@ -31,9 +31,10 @@ export function Tex({ latex, display = false, className }: TexProps) {
   if (result.empty) return null
 
   if (!result.ok) {
+    const readable = humanizeLatex(latex ?? '')
     return (
-      <span className="tex-fallback" title="LaTeX 无法解析，已降级显示源码">
-        <code>{latex}</code>
+      <span className="tex-fallback" title="LaTeX 无法解析，已降级为可读文本">
+        <span className="fallback-readable">{readable || latex}</span>
         <span className="tag" style={{ color: 'var(--err)' }}>
           公式格式有误
         </span>
@@ -50,6 +51,24 @@ export function Tex({ latex, display = false, className }: TexProps) {
     />
   )
 }
+
+/** 预检：片段能否被 KaTeX 完整渲染（不抛异常，不产生 HTML） */
+function canRenderTex(latex: string): boolean {
+  try {
+    katex.renderToString(latex, {
+      throwOnError: true,
+      strict: 'ignore' as unknown as boolean,
+      trust: false,
+      output: 'html',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 含中文或全角符号：此类片段解析失败时按纯文本显示，不当作公式报错 */
+const CJK_OR_FULLWIDTH_RE = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/
 
 /** 支持 $...$ 行内公式的富文本 */
 export function RichText({ text }: { text: string }) {
@@ -88,15 +107,16 @@ export function MathText({ text }: { text: string | null | undefined }) {
   if (text.includes('$')) return <RichText text={text} />
   return (
     <>
-      {parts.map((p, i) =>
-        p.kind === 'text' ? (
-          <span key={i}>{p.value}</span>
-        ) : /[\\^_{}]/.test(p.value) && !/^[\s_]+$/.test(p.value) ? (
-          <Tex key={i} latex={p.value} />
-        ) : (
-          <span key={i}>{p.value}</span>
-        ),
-      )}
+      {parts.map((p, i) => {
+        if (p.kind === 'text') return <span key={i}>{p.value}</span>
+        const looksMath = /[\\^_{}]/.test(p.value) && !/^[\s_]+$/.test(p.value)
+        if (!looksMath) return <span key={i}>{p.value}</span>
+        // 预检失败且含中文/全角符号：整段按纯文本展示，避免把叙述误当坏公式挂红标
+        if (CJK_OR_FULLWIDTH_RE.test(p.value) && !canRenderTex(p.value)) {
+          return <span key={i}>{p.value}</span>
+        }
+        return <Tex key={i} latex={p.value} />
+      })}
     </>
   )
 }

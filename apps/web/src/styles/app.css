@@ -1637,6 +1637,13 @@ input.field.latex {
   overflow-wrap: anywhere;
 }
 
+.tex-fallback .fallback-readable {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7d2a1e;
+  overflow-wrap: anywhere;
+}
+
 .tex-fallback .tag {
   font-size: 10px;
   color: var(--err);
@@ -2284,6 +2291,41 @@ input.field.latex {
 }
 .feynman-result h3 { font-size: 16px; margin-bottom: 8px; }
 
+/* V0.9.0：费曼页原题展示 + 复做过程照片 */
+.feynman-origin {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #fffdf8;
+  padding: 12px 14px;
+}
+.origin-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.origin-body { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.origin-stem { flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.origin-photo { flex: 0 0 auto; }
+.signed-photo {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: #fff;
+  overflow: hidden;
+  cursor: zoom-in;
+  display: inline-flex;
+  max-width: 100%;
+}
+.signed-photo img { display: block; max-width: 100%; object-fit: contain; }
+.signed-photo.origin-photo img { max-height: 190px; max-width: 260px; }
+.signed-photo.answer-photo img { max-height: 150px; max-width: 220px; }
+.signed-photo.round-photo { margin-top: 8px; }
+.signed-photo.round-photo img { max-height: 180px; max-width: 260px; }
+.answer-photo-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.photo-loading, .photo-failed { display: inline-flex; align-items: center; gap: 6px; }
+.photo-zoom-img { display: block; width: 100%; height: auto; max-height: 78vh; object-fit: contain; border-radius: var(--r-sm); }
+@media (max-width: 767px) {
+  .origin-body { flex-direction: column; }
+  .signed-photo.origin-photo img { max-width: 100%; max-height: 220px; }
+}
+
 .judge-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .judge-row {
   display: grid;
@@ -2565,6 +2607,13 @@ input.field.latex {
   font-size: 14px;
   line-height: 1.75;
   color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.step-line .katex {
+  white-space: normal;
 }
 
 .step-prefix {
@@ -2574,11 +2623,13 @@ input.field.latex {
 .step-row-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .step-formula-preview {
   margin-top: 4px;
   overflow-x: auto;
+  max-width: 100%;
   font-size: 14px;
 }
 

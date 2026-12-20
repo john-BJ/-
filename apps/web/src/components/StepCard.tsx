@@ -62,7 +62,9 @@ export function StepCard({
         <div className="step-row-main">
           <div className="step-line">
             <span className="step-prefix">第 {position} 步：</span>
-            <span className="step-row-text">{step.text ? <MathText text={step.text} /> : '（未填写文字）'}</span>
+            <span className="step-row-text">
+              {step.text ? <MathText text={step.text} /> : step.latex ? null : '（未填写文字）'}
+            </span>
           </div>
           {step.latex && (
             <div className="step-formula-preview">
