@@ -15,6 +15,8 @@ export interface ExtractOutcome {
   method: string
   nodes: SolutionNode[]
   derivation: { text: string; latex: string | null }[]
+  /** 页面给出的解析文字（不是步骤列表；选择题/填空题直接答案用） */
+  analysis: string
   confidence: number
   reason: string
 }
@@ -26,6 +28,7 @@ const PROMPT =
   '若确为同一道题且正文给出了官方答案或解析，则抽出答案与解题步骤；' +
   '正文没有答案/解析时 same_question=false 且 answer 留空，禁止自己补全或编造。' +
   '输出 JSON：{"same_question":true,"confidence":0.9,"answer":"LaTeX 答案","method":"方法名",' +
+  '"analysis":"页面给出的简明解析文字（不是步骤列表，没有就给空串）",' +
   '"steps":[{"goal":"这一步做什么","formula":"LaTeX","common_errors":["概念误用"]}],' +
   '"derivation":[{"text":"","latex":""}],"reason":"判断依据，引用正文中的一句话"}。' +
   'steps 3-7 个；common_errors 只能取：' +
@@ -86,6 +89,7 @@ export async function extractOfficialSolution(input: {
     method: built?.solution.method ?? '',
     nodes: built?.solution.nodes ?? [],
     derivation: built?.derivation ?? [],
+    analysis: typeof raw?.analysis === 'string' ? raw.analysis.trim().slice(0, 2000) : '',
     confidence: Math.max(0, Math.min(1, Number(raw?.confidence) || (same ? 0.7 : 0.2))),
     reason: String(raw?.reason ?? '').slice(0, 300),
   }

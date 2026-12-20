@@ -56,8 +56,21 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
   const imgW = state.uploadMeta?.width ?? 1000
   const imgH = state.uploadMeta?.height ?? 1400
 
+  const activeIdx = state.activeSubId ? state.subQuestions.findIndex((q) => q.sub_id === state.activeSubId) : -1
+
   return (
     <>
+      {state.activeSubId && state.subQuestions.length > 1 && (
+        <div className="row" style={{ marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-sm" onClick={flow.backToMulti}>
+            ← 返回题目列表
+          </button>
+          <Badge tone="info">
+            第 {activeIdx + 1} 题 / 共 {state.subQuestions.length} 题
+          </Badge>
+          <span className="hint">本次确认与批改只作用于这一题，不影响其他题</span>
+        </div>
+      )}
       <div className="confirm-grid">
         <div className="stage-col">
           <ImageStage
@@ -124,9 +137,9 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             <Banner tone={state.prefetch.official?.state === 'found' ? 'ok' : 'info'}>
               识别期已在后台查权威题库：
               {state.prefetch.official?.state === 'found'
-                ? `已找到该题官方解答（${state.prefetch.official.site ?? '权威题源'}），批改将以官方解答为准`
+                ? `已找到该题官方解答（${state.prefetch.official.site_name ?? state.prefetch.official.site ?? '权威题源'}），批改将以官方解答为准`
                 : state.prefetch.official?.state === 'running'
-                  ? '正在检索青师帮 / 学科网…'
+                  ? '正在按优先级检索权威题库（学科网 / 菁优网 / 组卷网等）…'
                   : state.prefetch.official?.state === 'miss'
                     ? '未检索到同题官方解答，批改将用另一路 AI 生成的解答'
                     : state.prefetch.official?.state === 'failed'
@@ -155,6 +168,63 @@ export function ConfirmView({ flow }: { flow: FlowApi }) {
             <div className="hint">
               题库会先用这段题干做「完全相同」比对，命中则直接复用原题解答；改掉识别错字能显著提高命中率。
               未命中时才联网检索并由模型解题。
+            </div>
+          </div>
+
+          {/* T1：知识标签（识别期后台打标，可删改，随确认提交） */}
+          <div>
+            <div className="field-label">知识标签（1–5 个 · 可删改）</div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {(state.knowledgeTags?.knowledge_points ?? []).map((t) => (
+                <Badge key={t} tone="neutral">
+                  {t}
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '0 4px', marginLeft: 2 }}
+                    title="移除该标签"
+                    onClick={() =>
+                      flow.setKnowledgePoints((state.knowledgeTags?.knowledge_points ?? []).filter((x) => x !== t))
+                    }
+                  >
+                    ×
+                  </button>
+                </Badge>
+              ))}
+              {(state.knowledgeTags?.knowledge_points ?? []).length === 0 && (
+                <span className="hint">
+                  {state.knowledgeTags?.state === 'running' ? '后台打标中…' : '暂无标签，可在下方手动添加'}
+                </span>
+              )}
+            </div>
+            <div className="row" style={{ gap: 6, marginTop: 6 }}>
+              <input
+                className="field"
+                style={{ flex: 1 }}
+                maxLength={40}
+                placeholder="添加标签（如：正弦定理），回车确认"
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  const el = e.currentTarget
+                  const v = el.value.trim()
+                  if (!v) return
+                  if ((state.knowledgeTags?.knowledge_points ?? []).length >= 5) return
+                  flow.setKnowledgePoints([...(state.knowledgeTags?.knowledge_points ?? []), v])
+                  el.value = ''
+                }}
+              />
+            </div>
+            <div className="hint">
+              标签来自受控词表（识别期按题库/模型自动标注）；批改与「类似题推荐」都按这里的标签检索。
+              {state.knowledgeTags?.source === 'bank_exact'
+                ? '（来源：题库精确命中）'
+                : state.knowledgeTags?.source === 'bank_similar'
+                  ? '（来源：题库相似题）'
+                  : state.knowledgeTags?.source === 'model'
+                    ? '（来源：模型标注）'
+                    : state.knowledgeTags?.source === 'confirmed'
+                      ? '（来源：你手动修改）'
+                      : ''}
             </div>
           </div>
 

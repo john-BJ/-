@@ -272,6 +272,16 @@ export const api = {
       `/answers/${task_id}/prefetch`,
     ),
 
+  /** T1：识别期知识标签状态（后台打标） */
+  knowledgeTags: (task_id: string) =>
+    request<import('./types').KnowledgeTagResult & { task_id: string }>(`/recognitions/${task_id}/knowledge-tags`),
+
+  /** T3/T4：类似题推荐（bank-only 或含联网补充） */
+  similar: (task_id: string, limit?: number) =>
+    request<import('./types').SimilarResult>(`/gradings/${task_id}/similar${limit ? `?limit=${limit}` : ''}`),
+  refreshSimilar: (task_id: string) =>
+    request<import('./types').SimilarResult>(`/gradings/${task_id}/similar/refresh`, { method: 'POST', body: JSON.stringify({}) }),
+
   confirm: (payload: {
     task_id: string
     steps: ConfirmedStep[]
@@ -282,6 +292,10 @@ export const api = {
     stem?: string
     /** A1：复做时指向的原批改 task_id */
     redo_of?: string
+    /** 多题子题 id */
+    sub_id?: string
+    /** T1：确认时定稿的知识标签 */
+    knowledge_points?: string[]
   }) =>
     request<ConfirmedSolution>('/solutions/confirm', {
       method: 'POST',
@@ -295,6 +309,13 @@ export const api = {
     request<{ task_id: string }>('/grade', { method: 'POST', body: JSON.stringify({ confirm_id }) }),
 
   grading: (task_id: string) => request<GradeResult>(`/gradings/${task_id}`),
+
+  /** 选择题/填空题：直接答案 + 解析（不返回步骤/骨架/推导） */
+  directAnswer: (task_id: string, sub_id: string, force = false) =>
+    request<import('./types').DirectAnswerResult>('/direct-answers', {
+      method: 'POST',
+      body: JSON.stringify({ task_id, sub_id, force }),
+    }),
 
   derivation: (task_id: string) =>
     request<{ derivation: { text: string; latex: string | null }[]; note: string }>(

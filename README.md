@@ -48,12 +48,15 @@
 | ① 拍照 | 相册/相机上传、拖拽、**框选** | 单张 ≤12MB；选图后拖动方框只圈住本题，可左/右/180° 旋转；服务端按 EXIF 摆正、裁背景、居中补白边、长边 1600 |
 | 页内取景（B） | 触屏小屏可选通道 | `getUserMedia` + canvas 抓帧；能力不可用则隐藏；离开页面释放视频流 |
 | 设备适配 | 一套代码三档布局 | 断点 768/1024 + pointer + 触控点；手机底部操作条、44px 触控目标 |
-| ② 识别 | 双通道并行 | 印刷体（Qwen3-VL-8B）+ 手写（`VISION_PROFILE`：fast=8B / quality=32B）；冲突按 bbox 重叠互校；JSON 模式 + 截断修复 |
+| ② 识别 | 双通道并行 + 多题切分 | 照片识别统一用智谱 GLM-5.3-Flash（印刷体 + 手写/多题）；自动切分多题并判定题型；选择题/填空题直接给出答案与解析（不展示解题过程）；解答题走步骤确认 |
 | ②b 确认 | 强制回显确认 | 服务端三重校验（`CONFIRM_REQUIRED` / `CONFLICT_UNRESOLVED` / `STALE_CONFIRM`） |
-| ③ 定位 | 题库检索 + 联网取证 + 未命中自解 | 题干指纹精确命中优先；未命中先联网取证（`SEARCH_PROVIDER`），再由独立解题 agent 生成并自检；全程标注来源，不伪造 URL |
+| ③ 定位 | 题库检索 + 权威题库优先 + 未命中自解 | 题干指纹精确命中优先；未命中按优先级逐站检索 10 个权威题库（学科网/菁优网/组卷网等，命中即停）；全部未命中才走通用检索与独立解题 agent；全程标注来源，不伪造 URL |
 | ④ 批改 | 答案 / 方法 / 3–7 步骨架 / 首错步 / 主标签 | 完整推导默认收起，确认后解锁；同批生成费曼追问（AI 优先、模板兜底，原文不下发） |
 | ⑤ 复习 | 艾宾浩斯 1/2/4/7/15/30 | 做错重置；复做复用「识别→确认」链路；节点级 `rule / verify / compare` 三档判题 |
 | ⑥ 费曼 | 固定 2 轮：同学提问 → 同点重讲 | 模板只填槽、术语闸门、四维评分；仅第 2 轮 `effective_verdict` 回写掌握态 |
+| 知识标签（V0.6.7） | 识别期自动打标 | 受控词表 155 个规范标签（1007 别名）；识别完成即后台打标，确认页可删改（≤5 个），批改随记录落库；是类似题检索的唯一依据 |
+| 费曼探针池（V0.6.7） | 题目级追问预生成 | 识别期预生成不依赖具体错因的追问；首次批改的定向追问不足 3 条时自动从池补足；对话取题顺序 = 定向追问 → 探针池 → 模板 |
+| 类似题推荐（V0.6.7） | 按知识标签检索 | 标签交集 0.55 + 专题 0.15 + 难度 0.10 + 题干相似度 0.20 打分；题库高置信不足 3 条时调 DeepSeek-V4.1-Flash 联网补充，逐条标注来源与置信度（最高只到「中」） |
 | 题库（v0.4.2） | 数据文件 + 导入/回滚 | `BANK_FILE` 存放，预检/提交/回滚全程可审计；管理接口 `/api/admin/bank/*` 用 `ADMIN_TOKEN` 鉴权；当前 937 题 |
 | 复制错题（A2） | 同题新作答 | 题干带出、只补步骤、沿用标准解；不新增台账卡片与复习计划 |
 | 数据导出（F2） | 带走自己的记录 | `GET /api/export`，只导本人数据，图片给短时签名地址 |
@@ -64,7 +67,23 @@
 | 账号 | 邮箱注册登录 | scrypt 加盐、JWT + refresh；所有查询按 `owner_id` 隔离 |
 | PWA | 应用外壳缓存 | Service Worker 只缓存静态外壳，`/api` 一律绕过 |
 
-**尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。同类题推荐入口在界面中置灰，不以静态页充数。
+**尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。
+
+## V0.6.7 本次变更
+
+基线 `0.6.0`（`a5aa960`），本轮共 7 项能力落地，全部改动通过本地回归。
+
+| 能力 | 落地 |
+|---|---|
+| 权威题库按优先级检索 | `OFFICIAL_SITES` 改为有序白名单（学科网 → 菁优网 → 组卷网 → 21世纪教育网 → 高考资源网 → 中考网 → 爱学网 → 简单学习网 → zgkao → gaokzx，青师帮保留为兼容项）；逐站 `site:` 限定检索，命中即停；新增 `OFFICIAL_MAX_PAGES_PER_SITE` / `OFFICIAL_TOTAL_BUDGET_MS` |
+| 多题自动识别 + 直接答案解析 | 识别输出新增 `questions[]`（`sub_id/idx/bbox/stem_text/question_type/options/steps/removed_marks`），旧结构自动包装为单题；选择题/填空题走 `POST /api/direct-answers` 只给答案与解析（不下发步骤与推导），新增多题结果页 |
+| 模型按场景路由 | 照片识别（印刷体/手写/多题）统一走智谱 GLM-5.3-Flash，其余文本推理场景统一走硅基流动 DeepSeek-V4.1-Flash，ASR 保留专用模型；`gateway/index.ts` 新增 `resolveRole()` 作为唯一事实来源 |
+| 识别期知识标签（T1） | 新增 `modules/knowledge/`：受控词表（`assets/bank/knowledge-tags.json`，155 规范标签 / 1007 别名，`scripts/build-tag-dict.mjs` 生成）+ 识别期后台打标 + `GET /api/recognitions/:task_id/knowledge-tags`；确认时定稿、定位兜底、批改落库，确认页可删改 |
+| 费曼探针池（T2） | 新增 `modules/feynman/pool.ts` 与 `feynman_probe_pool` 集合：识别期预生成题目级追问；批改定向追问不足时自动补足；会话取题顺序 = 定向 → 池 → 模板 |
+| 类似题推荐（T3） | 新增 `modules/similar/` 与 `GET /api/gradings/:task_id/similar`、`POST /api/gradings/:task_id/similar/refresh`；按规范标签在全库 + 用户题池检索排序，结果缓存 24h；批改页「推荐同类题」入口正式开放 |
+| 高置信不足时联网补充（T4） | 题库高置信候选 < 3 条 / 候选耗尽 / top1 未过线时触发，调 DeepSeek-V4.1-Flash 联网取证并抽取同知识点题目；URL 必须来自本次检索结果集（伪造即丢弃），置信度最高「中」，`verified` 恒为 false；`SIMILAR_ONLINE=0` 可整体关闭 |
+
+**回归结果**：server typecheck ✅ / web `tsc --noEmit` ✅ / `test:unit` 72/72 ✅ / `test:symbols` 8/8 ✅ / `test:fixes` 37/37 ✅ / `test:similar` ✅ / `test:similar-online` ✅ / `test:e2e` 8 样本 ✅ / `build` ✅ / `check:secrets` ✅。
 
 ## v0.5 需求落地（本轮）
 
@@ -131,7 +150,7 @@ F3 的多页连续拍摄需要 ⑭ 批量导入承载；在 ⑭ 落地前，取�
 | 前端 | React 18 + Vite 5 + TypeScript，KaTeX 渲染公式 |
 | 后端 | Fastify 4（BFF + 静态托管），TypeScript |
 | 存储 | JSON 文件（全量内存 + 临时文件原子改名），图片落本地目录 |
-| 模型 | 硅基流动（DeepSeek-OCR / DeepSeek / ASR）+ 智谱（GLM-5.3-Flash） |
+| 模型 | 智谱（GLM-5.3-Flash：题目照片识别）+ 硅基流动（DeepSeek-V4.1-Flash：其余文本/推理场景；ASR 专用语音模型） |
 | 判题 | SymPy 符号等价判定（可选依赖），失败降级 LLM |
 | 测试 | tsx 脚本 + puppeteer-core（复用系统 Edge/Chrome） |
 
@@ -205,7 +224,7 @@ node scripts/export-sqlite-to-json.mjs --db data/app.db --out data/db.json
 
 ### 接入真实模型
 
-1. 在 `.env` 填入 `SILICONFLOW_KEY_OCR`、`SILICONFLOW_KEY_DEEPSEEK`、`ZHIPU_KEY_GLM`（ASR 另需 `SILICONFLOW_KEY_ASR`）。
+1. 在 `.env` 填入 `ZHIPU_KEY_GLM`（照片识别 GLM-5.3-Flash）与 `SILICONFLOW_KEY_DEEPSEEK`（文本推理 DeepSeek-V4.1-Flash）；ASR 另需 `SILICONFLOW_KEY_ASR`。
 2. 重启服务，登录后在「设置 → 模型连接」点一次测试，确认五个通道状态。
 3. `PROVIDER_MODE=auto` 时有密钥即走真实模型；`mock` 强制演示样本；`live` 强制真实通道。
 
@@ -244,14 +263,16 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 │   │       ├── locate/         # 题目定位与未命中自解
 │   │       ├── merge/          # 双通道互校
 │   │       ├── modules/        # 等价判定、判题、费曼、OCR 适配
-│   │       ├── routes/         # auth / flow / records / review / feynman / ledger / asr / models / meta
+│   │       │   ├── knowledge/  # 知识标签：受控词表归一化 + 识别期后台打标
+│   │       │   └── similar/    # 类似题：标签检索、联网补充、结果契约
+│   │       ├── routes/         # auth / flow / records / review / feynman / ledger / asr / models / meta / similar
 │   │       └── store/          # JSON 存储访问层（保持原同步接口）
 │   └── web/                    # React SPA
 │       ├── public/             # favicon、manifest、Service Worker
 │       └── src/
 │           ├── components/     # 图像框选、步骤卡、设置面板等
 │           ├── features/       # 本轮迭代：capture（页内取景）/ responsive（布局分档）
-│           ├── pages/          # 登录 / 上传 / 识别 / 确认 / 批改 / 台账 / 复习 / 费曼
+│           ├── pages/          # 登录 / 上传 / 识别 / 确认 / 批改 / 台账 / 复习 / 费曼 / 多题结果
 │           ├── store/          # 流程状态机
 │           └── styles/         # 设计变量、页面样式、断点规范
 ├── build/server/               # 构建产物（gitignore）：独立后台包
@@ -280,14 +301,10 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 | `PROVIDER_MODE` | `auto` | `auto` / `mock` / `live` |
 | `LLM_TIMEOUT_SEC` | `120` | 文本/视觉模型超时 |
 | `OCR_TIMEOUT_SEC` | `20` | 印刷体通道超时（失败即走视觉兜底，不重试） |
-| `MODEL_OCR` | `Qwen/Qwen3-VL-8B-Instruct` | 印刷体模型；换模型只改这一行 |
-| `MODEL_VISION` | 随 `VISION_PROFILE` | 手写识别模型，可显式覆盖 |
-| `VISION_PROFILE` | `fast` | `fast`=8B（约 13s） / `quality`=32B（55–130s，步数更全） |
-| `VISION_TIMEOUT_SEC` | 90（fast）/180（quality） | 视觉单次超时 |
-| `VISION_PROVIDER` | `siliconflow` | `siliconflow`（Qwen3-VL）/ `zhipu`（GLM） |
-| `MODEL_GLM` | `GLM-5.3-Flash` | 仅在 `VISION_PROVIDER=zhipu` 时作为视觉备用（推理型，慢） |
-| `MODEL_DEEPSEEK` | `deepseek-ai/DeepSeek-V4.1-Flash` | 批改/推理模型 |
-| `MODEL_ASR` | `XingChenAGI/XingChenASR-V3.2-Ultra` | 语音转写 |
+| `MODEL_GLM` | `GLM-5.3-Flash` | 题目照片识别模型（印刷体 + 手写/多题，智谱）；`ZHIPU_KEY_GLM` |
+| `MODEL_DEEPSEEK` | `deepseek-ai/DeepSeek-V4.1-Flash` | 其余文本/推理场景统一模型（解题/官方抽取/分步/判分/费曼/追问/直接答案解析）；`SILICONFLOW_KEY_DEEPSEEK` |
+| `VISION_TIMEOUT_SEC` | `90` | 视觉单次超时（秒） |
+| `MODEL_ASR` | `XingChenAGI/XingChenASR-V3.2-Ultra` | 语音转写（ASR 例外，保留专用音频模型） |
 | `MODEL_EXAM_POLICY` | `allow` | 真题仅作来源标记，允许调用模型（V0.4.1 起） |
 | `FEYNMAN_TEMPLATE_VERSION` | `feynman-tpl-2.0.0` | 与问句一起落库 |
 | `PDF_RENDERER` | `chrome` | `chrome`=本机 Chrome/Edge 出真 PDF；`html`=只产可打印 HTML |
@@ -301,6 +318,19 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 | `ADMIN_TOKEN` | 空 | 题库管理接口凭据；未配置时 `/api/admin/*` 返回 503 |
 | `TERMS_VERSION` | `v1` | 用户协议版本，升级后要求重新确认 |
 | `SEARCH_PROVIDER` | `none` | 未命中时的联网取证：`searxng` / `bing` / `none` |
+| `OFFICIAL_SITES` | 10 站有序白名单 | 权威题源优先级列表，逗号分隔；第 1 个为 P1，命中即停 |
+| `OFFICIAL_MAX_PAGES_PER_SITE` | `1` | 单站最多抓页数（避免一个高优先级站耗光预算） |
+| `OFFICIAL_TOTAL_BUDGET_MS` | `12000` | 单次权威题源检索总预算，超时即停并写 notice |
+| `KNOWLEDGE_TAGS_FILE` | `assets/bank/knowledge-tags.json` | 受控知识标签词表；由 `scripts/build-tag-dict.mjs` 生成 |
+| `SIMILAR_MIN_RESULTS` | `3` | 题库高置信候选下限；不足即触发联网补充 |
+| `SIMILAR_HIGH_SCORE` | `0.62` | 高置信分数线（且需共享 ≥1 个规范标签） |
+| `SIMILAR_LIMIT` | `5` | 类似题默认返回条数（接口上限 10） |
+| `SIMILAR_CACHE_TTL_SEC` | `86400` | 类似题推荐缓存时长 |
+| `SIMILAR_ONLINE` | `1` | 联网补充总开关；`0` = 不触发、不联网、不调模型 |
+| `SIMILAR_ONLINE_MAX` | `3` | 单次最多补充条数 |
+| `SIMILAR_ONLINE_TIMEOUT_MS` | `20000` | 联网补充总超时 |
+| `SIMILAR_ONLINE_QUOTA_PER_HOUR` | `10` | 每人每小时联网补充次数上限 |
+| `SIMILAR_ONLINE_MODEL` | 空 | 留空 = 复用 `MODEL_DEEPSEEK`（DeepSeek-V4.1-Flash） |
 
 配置示例（本地演示模式，不调用模型）：
 
@@ -313,7 +343,7 @@ PROVIDER_MODE=mock
 JWT_SECRET=dev-only-change-me
 ```
 
-接入真实模型时至少补 `SILICONFLOW_KEY_OCR`、`SILICONFLOW_KEY_DEEPSEEK`、`ZHIPU_KEY_GLM`；子目录部署再加 `BASE_PATH=/v4`。
+接入真实模型时至少补 `ZHIPU_KEY_GLM`、`SILICONFLOW_KEY_DEEPSEEK`；子目录部署再加 `BASE_PATH=/v4`。
 
 完整模板见 [`.env.example`](.env.example)。密钥只从服务端读取，`pnpm run check:secrets` 会扫描构建产物。
 
@@ -354,6 +384,11 @@ pnpm run test:symbols   # 8 道比较符写反的题：首错步与「符号错�
 pnpm run test:locate    # 题库满载后的定位命中（不依赖模型）
 pnpm run check:formulas # 全库公式可渲染性扫描
 pnpm run test:bank      # 题库导入验收（需服务端 + ADMIN_TOKEN）
+
+# V0.6.7 新增（均不需要模型密钥）
+pnpm run test:similar        # 类似题离线验收：标签召回、打分公式、自题排除
+pnpm run test:similar-online # 联网补充契约验收：触发条件、伪造 URL 丢弃、置信度封顶
+pnpm run test:multi          # 多题识别与直接答案解析
 ```
 
 CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockfile → typecheck → build → check:secrets`；需要模型密钥的用例不在 CI 中运行。
@@ -373,7 +408,7 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 1. **OCR 精度**：DeepSeek-OCR 对上下标与 `lg/log` 易误读，且不返回 bbox；双通道互校会降级为"仅手写"。必须保留人工确认。详见 [OCR 替换验证](docs/ocr-replacement-verification.md)。
 2. **题库规模**：正式题库 937 题（讲义例题整理，`assets/bank/questions.json`，15 个专题、57 处题图，截至春季第 4 讲），经管理接口导入；另有 8 道内置演示题 `M-DEMO-001～008` 专门用于跑通闭环。
 3. **单档案**：暂不支持家长/学生多档案切换。
-4. **未实现**：⑭ 整卷批量导入、双路检索互校、F1 跨端同步、同类题推荐。
+4. **未实现**：⑭ 整卷批量导入、双路检索互校、F1 跨端同步。
 4b. **PDF 依赖本机浏览器**：`PDF_RENDERER=chrome` 时需要 Chrome/Edge；找不到时降级为可打印 HTML（`status=html_only`），界面会明示。归档不含追问原文与模型密钥；同一份内容按 `content_hash` 复用，数据变了才会重新渲染。
 5. **F1 未落地的原因**：同步协议需要 `questions.row_version/updated_at` 作为下行变更源，而题库文件只有 `updated_at`、没有 `row_version`；设备远程登出需要可吊销的 refresh，当前是无状态 JWT。两者都会改动认证与题库模型，超出本轮「不改主逻辑」的边界。
 6. **连拍只取一张**：F3 的页内取景可连拍并选一张继续，多页批量提交要等 ⑭ 落地；未选中的帧只留在内存，不落库。
@@ -382,6 +417,8 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 9. **翻页造数**：`limit/offset/has_more` 已验证，502 条 × 26 页的端到端造数未执行。
 10. **识别耗时**：13 步手写结构化输出约 700–1300 token，供应商 25–40 tok/s，生成本身就要 20–50s；`fast` 档端到端 13.4s、`quality` 档 55–130s。流式首字实测 1.0s，但尚未实现 SSE 增量渲染，「5 秒出结果」目前只能靠流式做感知层。
 11. **不做自动纠偏**：投影/主轴类角度估计在真实照片上误判率高（实测把 0° 判成 10°），因此只做「去背景 + 居中」，摆正交给拍摄页旋转按钮；180° 不自动判断。
+12. **类似题的联网补充受检索源限制**：未配置 `SEARCH_PROVIDER=bing + SEARCH_KEY` 时只能抓搜索结果页 HTML，实测中文数学长句召回极差（返回百科等无关页），此时链路如实返回「未找到合格结果」而不是编题；推荐结果缓存 24h，联网失败 5 分钟内不重试。
+13. **知识标签依赖受控词表**：标签从 155 个规范标签中选取，题库原始标签有 1147 种写法（含大量一次性长句），已归一化但仍可能丢失细粒度区分；标签为空的题不进入类似题检索。
 
 ## 文档
 

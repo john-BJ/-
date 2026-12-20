@@ -109,9 +109,38 @@ export interface DiffItem {
   status: 'verified' | 'conflict' | 'ocr_only' | 'vision_only'
 }
 
+export type QuestionType =
+  | 'single_choice'
+  | 'multi_choice'
+  | 'fill_blank'
+  | 'solution'
+  | 'true_false'
+  | 'unknown'
+
+/** 多题切分后的子题（单题也包装为长度 1 的数组；旧记录无此字段时按单题处理） */
+export interface SubQuestion {
+  /** 稳定子题 id：q1、q2…（同一次识别内唯一） */
+  sub_id: string
+  /** 阅读顺序，1 起 */
+  idx: number
+  bbox: BBox | null
+  stem_text: string
+  stem_latex?: string | null
+  question_type: QuestionType
+  /** 选择题 2–8 个，key=A/B/C/D… */
+  options?: { key: string; text: string }[]
+  /** 解答题的手写步骤；选择题/填空题可为空 */
+  steps: VisionStep[]
+  removed_marks: RemovedMark[]
+  logical_steps?: LogicalStep[]
+  diff?: DiffItem[]
+}
+
 export interface RecognizeResult {
   task_id: string
   image_uri: string
+  /** 多题识别结果：单题也填充长度 1；旧记录/旧 mock 可能缺省 */
+  questions?: SubQuestion[]
   channel_ocr: {
     stem: OcrBlock[]
     formulas: OcrFormula[]
@@ -134,6 +163,8 @@ export interface RecognizeResult {
     model_trace: { role: string; model: string; ms: number }[]
     /** 识别期预取（官方题源检索 + 模型解答）的实时状态 */
     prefetch?: PrefetchSnapshot
+    /** 识别期知识标签快照（T1） */
+    knowledge_tags?: KnowledgeTagResult
     /** 演示样本的节点级判分标注；真实模式为 null（由判分模型输出） */
     oracle: {
       node_id: string
@@ -162,6 +193,10 @@ export interface OfficialSolutionHit {
   answer: string | null
   solution: StandardSolution | null
   derivation: { text: string; latex: string | null }[]
+  /** 官方页面的解析文字（可选；功能二直接答案解析复用） */
+  analysis?: string | null
+  /** 命中站点的优先级（1 起，越小越优先） */
+  priority?: number | null
   /** 模型对「页面是否同一道题 + 抽取是否完整」的自评置信度 */
   confidence: number
   checked_at: string
@@ -169,12 +204,45 @@ export interface OfficialSolutionHit {
   attempts: {
     url: string
     site: string
-    outcome: 'same_question' | 'not_same' | 'blocked' | 'empty' | 'error'
+    priority?: number
+    outcome: 'same_question' | 'not_same' | 'blocked' | 'empty' | 'error' | 'budget_exhausted' | 'no_adapter'
     note?: string
   }[]
+  /** 本次尝试过的站点名（按优先级顺序） */
+  sites_tried?: string[]
   notice: string
   /** 检索是否真正发出（配置关闭时为 false，禁止伪造成「查过但没有」） */
   enabled: boolean
+}
+
+/* ---------------------- 选择题/填空题：直接答案 + 解析 ---------------------- */
+
+export type DirectAnswerSourceType = 'bank' | 'user_upload' | 'official_web' | 'model_solution'
+
+/** 对外响应字段白名单：禁止包含 nodes / skeleton / derivation / steps */
+export interface DirectAnswerResult {
+  sub_id: string
+  question_type: QuestionType
+  stem: string
+  options: { key: string; text: string }[]
+  answer: string
+  analysis: string
+  knowledge_points: string[]
+  source: {
+    type: DirectAnswerSourceType
+    url: string | null
+    license_note: string
+    site_name?: string | null
+  }
+  notice: string | null
+  confidence: number
+  created_at: string
+}
+
+export interface DirectAnswerRec extends DirectAnswerResult {
+  answer_id: string
+  task_id: string
+  owner_id: string
 }
 
 /** 识别期预取快照：官方解答与模型解答两路并行，确认页/批改页随时可读 */
@@ -185,6 +253,10 @@ export interface PrefetchSnapshot {
   official: {
     state: 'skipped' | 'running' | 'found' | 'miss' | 'failed'
     site: string | null
+    /** 命中站点显示名（学科网 / 菁优网…） */
+    site_name?: string | null
+    /** 命中站点优先级 */
+    priority?: number | null
     url: string | null
     ms: number
     notice: string | null
@@ -248,6 +320,10 @@ export interface ConfirmedSolution {
   redo_of?: string | null
   /** 确认来源：ocr=常规链路，copy=复制错题（题干预填、只补步骤） */
   source?: 'ocr' | 'copy'
+  /** 多题子题 id（q1/q2…）；旧单题为空 */
+  sub_id?: string | null
+  /** T1：确认时定稿的知识标签（受控词表规范名，1–5 个） */
+  knowledge_points?: string[]
 }
 
 /* ------------------------------ §9.3 题目定位 ------------------------------- */
@@ -331,7 +407,7 @@ export interface LocateResult {
   knowledge_points: string[]
   standard_solution: StandardSolution | null
   source: {
-    /** official_web=青师帮/学科网等权威题源抓取到的官方解答 */
+    /** official_web=权威题库（按优先级：学科网/菁优网/组卷网等）抓取到的官方解答 */
     type: 'bank' | 'user_upload' | 'model_solution' | 'web' | 'official_web'
     url: string | null
     license_note: string
@@ -399,12 +475,86 @@ export interface GradeResult {
     source_type: 'bank' | 'model_solution' | 'official_web'
     notice: string | null
   }
+  /** T1：本题知识标签（与确认时定稿一致；旧数据可能缺省） */
+  knowledge_points?: string[]
   meta: {
     model_trace: { role: string; model: string; ms: number }[]
     low_confidence: boolean
     /** 学生步骤级判定（需求②：按学生自己的分步判定哪一步出错） */
     step_judgement?: StepAuditItem[]
   }
+}
+
+/* --------------------------------- 任务/上传 -------------------------------- */
+
+/* ------------------------------ 知识标签（T1） ------------------------------ */
+
+export type KnowledgeTagSource = 'bank_exact' | 'bank_similar' | 'model' | 'confirmed' | 'none'
+
+/** 知识标签解析结果 / 识别期后台状态快照（state=running 时其余字段为占位） */
+export interface KnowledgeTagResult {
+  state: 'running' | 'ready' | 'failed' | 'skipped'
+  knowledge_points: string[]
+  tag_ids: string[]
+  source: KnowledgeTagSource
+  confidence: number
+  notice: string | null
+}
+
+/* ------------------------- 类似题推荐（T3 / T4） ------------------------- */
+
+export type SimilarConfidence = 'high' | 'medium' | 'low'
+
+export interface SimilarItemSource {
+  type: 'self_bank' | 'web'
+  site: string | null
+  title: string | null
+  url: string | null
+  fetched_at: string | null
+  snippet?: string | null
+}
+
+export interface SimilarItem {
+  /** 题库项 = question_id；联网项 = web:+sha1(url).slice(0,10) */
+  id: string
+  origin: 'bank' | 'online'
+  stem: string
+  knowledge_points: string[]
+  shared_tags: string[]
+  topic: string | null
+  difficulty: 1 | 2 | 3 | null
+  score: number
+  confidence: SimilarConfidence
+  confidence_reason: string
+  match_basis: string[]
+  recommend_reason: string
+  source: SimilarItemSource
+  verified: boolean
+}
+
+export interface SimilarFallback {
+  triggered: boolean
+  reasons: string[]
+  status: 'ok' | 'empty' | 'failed' | 'disabled' | 'quota_exceeded' | 'skipped'
+  provider: string | null
+  model: string | null
+  retrieval: string | null
+  elapsed_ms: number
+  added: number
+  dropped: { fabricated_url: number; duplicate: number; blacklist: number }
+  error: string | null
+}
+
+export interface SimilarResult {
+  task_id: string
+  knowledge_points: string[]
+  topic: string | null
+  thresholds: { high: number; min_results: number; margin: number }
+  bank: { matched_high: number; total_candidates: number; ms: number }
+  items: SimilarItem[]
+  fallback: SimilarFallback
+  meta: { cached: boolean; ms: number; model_trace?: { role: string; model: string; ms: number }[] }
+  notice: string
 }
 
 /* --------------------------------- 任务/上传 -------------------------------- */

@@ -14,6 +14,7 @@ import { ReviewView } from './pages/ReviewView'
 import { FeynmanView } from './pages/FeynmanView'
 import { ReviewResultView } from './pages/ReviewResultView'
 import { CopyView } from './pages/CopyView'
+import { MultiResultView } from './pages/MultiResultView'
 import { SettingsPanel } from './components/SettingsPanel'
 import { TermsGate } from './components/TermsGate'
 import { useLayoutTier } from './features/responsive/useLayoutTier'
@@ -93,7 +94,7 @@ export default function App() {
       ? 0
       : state.phase === 'recognizing'
         ? 1
-        : state.phase === 'confirming'
+        : state.phase === 'multi' || state.phase === 'confirming'
           ? 2
           : state.phase === 'grading' || state.phase === 'graded' || state.phase === 'reviewed'
             ? 3
@@ -283,6 +284,7 @@ export default function App() {
               </div>
             )}
 
+            {state.phase === 'multi' && <MultiResultView flow={flow} />}
             {state.phase === 'confirming' && <ConfirmView flow={flow} />}
             {state.phase === 'graded' && state.grade && (
               <GradeView

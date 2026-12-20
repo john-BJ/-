@@ -1,6 +1,7 @@
 import { env } from '../env'
 import { logger } from '../lib/logger'
 import type { CallTrace } from '../gateway'
+import { siteOfUrl, sortHitsByAuthority } from './official/sites'
 
 /**
  * 联网检索（下一迭代 D1）
@@ -15,6 +16,8 @@ export interface SearchHit {
   title: string
   url: string
   snippet: string
+  /** 命中权威题库白名单（仅作排序标记，不等于官方解答） */
+  authoritative?: boolean
 }
 
 export interface SearchOutcome {
@@ -99,7 +102,9 @@ export async function searchEvidence(stemText: string, trace: CallTrace[]): Prom
 
   const started = Date.now()
   try {
-    const results = provider === 'bing' ? await bing(query) : await searxng(query)
+    const raw = provider === 'bing' ? await bing(query) : await searxng(query)
+    // 白名单站点按优先级置顶（仅作线索排序，不改变「官方解答只来自 official 模块」的口径）
+    const results = sortHitsByAuthority(raw).map((h) => ({ ...h, authoritative: Boolean(siteOfUrl(h.url)) }))
     const ms = Date.now() - started
     trace.push({ role: 'search', model: provider, ms })
     const evidence = results

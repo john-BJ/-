@@ -65,13 +65,66 @@ export interface LogicalStep {
 export interface PrefetchSnapshot {
   status: 'skipped' | 'running' | 'done' | 'failed'
   query_stem: string
-  official: { state: 'skipped' | 'running' | 'found' | 'miss' | 'failed'; site: string | null; url: string | null; ms: number; notice: string | null } | null
+  official: {
+    state: 'skipped' | 'running' | 'found' | 'miss' | 'failed'
+    site: string | null
+    site_name?: string | null
+    priority?: number | null
+    url: string | null
+    ms: number
+    notice: string | null
+  } | null
   model: { state: 'skipped' | 'running' | 'ready' | 'failed'; ms: number; self_check: string | null } | null
+}
+
+export type QuestionType =
+  | 'single_choice'
+  | 'multi_choice'
+  | 'fill_blank'
+  | 'solution'
+  | 'true_false'
+  | 'unknown'
+
+/** 多题切分后的子题（单题也包装为长度 1） */
+export interface SubQuestion {
+  sub_id: string
+  idx: number
+  bbox: BBox | null
+  stem_text: string
+  stem_latex?: string | null
+  question_type: QuestionType
+  options?: { key: string; text: string }[]
+  steps: VisionStep[]
+  removed_marks: RemovedMark[]
+  logical_steps?: LogicalStep[]
+  diff?: DiffItem[]
+}
+
+/** 选择题/填空题：直接答案 + 解析（字段白名单，无 steps/nodes） */
+export interface DirectAnswerResult {
+  sub_id: string
+  question_type: QuestionType
+  stem: string
+  options: { key: string; text: string }[]
+  answer: string
+  analysis: string
+  knowledge_points: string[]
+  source: {
+    type: 'bank' | 'user_upload' | 'official_web' | 'model_solution'
+    url: string | null
+    license_note: string
+    site_name?: string | null
+  }
+  notice: string | null
+  confidence: number
+  created_at: string
 }
 
 export interface RecognizeResult {
   task_id: string
   image_uri: string
+  /** 多题识别结果：单题也填充长度 1；旧记录可能缺省 */
+  questions?: SubQuestion[]
   channel_ocr: { stem: OcrBlock[]; formulas: OcrFormula[]; layout: { regions: { kind: string; bbox: BBox }[] } }
   channel_vision: { steps: VisionStep[]; removed_marks: RemovedMark[]; logical_steps?: LogicalStep[] }
   diff: DiffItem[]
@@ -83,8 +136,63 @@ export interface RecognizeResult {
     warnings: string[]
     model_trace: { role: string; model: string; ms: number }[]
     prefetch?: PrefetchSnapshot
+    /** T1：识别期知识标签快照（后台打标） */
+    knowledge_tags?: KnowledgeTagResult
     oracle: { node_id: string; step: number | null; verdict: string }[] | null
   }
+}
+
+/* ------------------------------ T1 知识标签 ------------------------------ */
+export type KnowledgeTagSource = 'bank_exact' | 'bank_similar' | 'model' | 'confirmed' | 'none'
+export interface KnowledgeTagResult {
+  state: 'running' | 'ready' | 'failed' | 'skipped'
+  knowledge_points: string[]
+  tag_ids: string[]
+  source: KnowledgeTagSource
+  confidence: number
+  notice: string | null
+}
+
+/* --------------------------- T3/T4 类似题推荐 --------------------------- */
+export type SimilarConfidence = 'high' | 'medium' | 'low'
+export interface SimilarItem {
+  id: string
+  origin: 'bank' | 'online'
+  stem: string
+  knowledge_points: string[]
+  shared_tags: string[]
+  topic: string | null
+  difficulty: 1 | 2 | 3 | null
+  score: number
+  confidence: SimilarConfidence
+  confidence_reason: string
+  match_basis: string[]
+  recommend_reason: string
+  source: { type: 'self_bank' | 'web'; site: string | null; title: string | null; url: string | null; fetched_at: string | null; snippet?: string | null }
+  verified: boolean
+}
+export interface SimilarFallback {
+  triggered: boolean
+  reasons: string[]
+  status: 'ok' | 'empty' | 'failed' | 'disabled' | 'quota_exceeded' | 'skipped'
+  provider: string | null
+  model: string | null
+  retrieval: string | null
+  elapsed_ms: number
+  added: number
+  dropped: { fabricated_url: number; duplicate: number; blacklist: number }
+  error: string | null
+}
+export interface SimilarResult {
+  task_id: string
+  knowledge_points: string[]
+  topic: string | null
+  thresholds: { high: number; min_results: number; margin: number }
+  bank: { matched_high: number; total_candidates: number; ms: number }
+  items: SimilarItem[]
+  fallback: SimilarFallback
+  meta: { cached: boolean; ms: number; model_trace?: { role: string; model: string; ms: number }[] }
+  notice: string
 }
 
 export interface ConfirmedStep {
@@ -126,6 +234,10 @@ export interface ConfirmedSolution {
   /** 复做确认指向的原批改 task_id */
   redo_of?: string | null
   source?: 'ocr' | 'copy'
+  /** 多题子题 id（q1/q2…） */
+  sub_id?: string | null
+  /** T1：确认时定稿的知识标签 */
+  knowledge_points?: string[]
 }
 
 export interface SolutionNode {
@@ -180,6 +292,8 @@ export interface GradeResult {
   skeleton: { idx: number; goal: string; formula: string; depends_on: string[] }[]
   full_derivation_locked: boolean
   provenance: { question_id: string | null; source_type: 'bank' | 'model_solution' | 'official_web'; notice: string | null }
+  /** T1：本题知识标签（确认时定稿） */
+  knowledge_points?: string[]
   meta: {
     model_trace: { role: string; model: string; ms: number }[]
     low_confidence: boolean

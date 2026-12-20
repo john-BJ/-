@@ -21,6 +21,10 @@ import { locateQuestion } from '../locate/service'
 import { stemHashOf } from '../bank/loader'
 import { gradeConfirmed } from '../grade/service'
 import { ensureProbes } from '../modules/feynman/probe'
+import { prepareProbePool } from '../modules/feynman/pool'
+import { getTagging, startTagging } from '../modules/knowledge/prefetch'
+import { normalizeKnowledgeTags } from '../modules/knowledge/tagging'
+import { resolveDirectAnswer } from '../modules/direct-answer'
 import { SAMPLE_ORACLE } from '../bank/samples'
 import { awaitPrefetch, getPrefetch, startPrefetch } from '../modules/answer-prefetch'
 import { refineSegmentsWithAI } from '../modules/steps/segment'
@@ -31,7 +35,9 @@ import type {
   GradeResult,
   LocateResult,
   RecognizeResult,
+  SubQuestion,
 } from '../types'
+import { overlapRatio } from '../lib/similarity'
 import { ERROR_LABELS } from '../types'
 
 export default async function flowRoutes(app: FastifyInstance) {
@@ -257,21 +263,70 @@ export default async function flowRoutes(app: FastifyInstance) {
       if (visionSettled.status === 'rejected') throw visionSettled.reason
       const vision = visionSettled.value
 
-      // 需求①：AI 一给出题面就另起两路请求（官方题源检索 + 另一 AI 解答），不等学生确认，
-      // 也不阻塞本次识别返回；确认页/批改页读预取快照即可。
-      const stemForQuery = (vision.stem_text || ocr.stem.map((b) => b.text).join('')).trim()
-      ctx.setStage('检索官方解答（后台并行）', 62)
-      startPrefetch(ctx.task_id, stemForQuery, trace)
+      // 多题切分：以视觉通道的 questions[] 为准；旧结构/旧 mock 无 questions 时包装为单题
+      const rawQuestions: SubQuestion[] = vision.questions?.length
+        ? vision.questions
+        : [
+            {
+              sub_id: 'q1',
+              idx: 1,
+              bbox: null,
+              stem_text: (vision.stem_text || ocr.stem.map((b) => b.text).join('')).trim(),
+              question_type: 'unknown' as const,
+              steps: vision.steps,
+              removed_marks: vision.removed_marks,
+            },
+          ]
+      const isDirectType = (t: string) =>
+        t === 'single_choice' || t === 'multi_choice' || t === 'fill_blank' || t === 'true_false'
 
-      ctx.setStage('按学生逻辑分步', 78)
-      const logical = await refineSegmentsWithAI(vision.steps, trace)
+      const questions: SubQuestion[] = []
+      ctx.setStage('按题分步与双通道互校', 78)
+      for (const q of rawQuestions) {
+        const direct = isDirectType(q.question_type)
+        const qSteps = q.steps ?? []
+        if (direct) {
+          // 选择题/填空题：直接输出答案 + 解析，不做逻辑分步与双通道互校
+          questions.push({ ...q, steps: qSteps, removed_marks: q.removed_marks ?? [], logical_steps: [], diff: [] })
+          continue
+        }
+        const logical = qSteps.length ? await refineSegmentsWithAI(qSteps, trace) : []
+        const relatedFormulas = q.bbox
+          ? ocr.formulas.filter((f) => overlapRatio(f.bbox, q.bbox!) >= 0.2)
+          : rawQuestions.length === 1
+            ? ocr.formulas
+            : []
+        const diff = buildDiff(relatedFormulas, qSteps)
+        const steps = applyDiffToSteps(qSteps, diff)
+        questions.push({ ...q, steps, logical_steps: logical, diff })
+      }
 
-      ctx.setStage('双通道互校', 86)
-      const diff = buildDiff(ocr.formulas, vision.steps)
-      const steps = applyDiffToSteps(vision.steps, diff)
+      const multi = questions.length > 1
+      const primary = questions[0]
+      const allSteps = multi ? questions.flatMap((q) => q.steps) : primary.steps
+      const allDiff = multi ? questions.flatMap((q) => q.diff ?? []) : primary.diff ?? []
+      const primaryLogical = primary.logical_steps ?? []
+      const removedMarks = multi ? vision.removed_marks : primary.removed_marks
 
-      const visionAvg = avgConf(steps.map((s) => s.conf))
+      // 需求①：单题在 AI 给出题面时就并行预取官方解答 + 模型解答；多题由各子题按需检索（避免错用整图题面）
+      const stemForQuery = (primary.stem_text || vision.stem_text || ocr.stem.map((b) => b.text).join('')).trim()
+      if (!multi) {
+        ctx.setStage('检索官方解答（后台并行）', 62)
+        startPrefetch(ctx.task_id, stemForQuery, trace)
+      }
+
+      // T1/T2：识别期后台打知识标签 + 预生成题目级费曼探针（fire-and-forget，不阻塞识别返回）
+      if (stemForQuery) {
+        startTagging(ctx.task_id, stemForQuery)
+        void prepareProbePool(
+          { ownerId: user.user_id, recognitionTaskId: ctx.task_id, stem: stemForQuery, questionId: null, knowledgePoints: [] },
+          trace,
+        ).catch(() => undefined)
+      }
+
+      const visionAvg = avgConf(allSteps.map((s) => s.conf))
       const warnings: string[] = []
+      if (multi) warnings.push(`识别到 ${questions.length} 道题，已自动切分；选择题/填空题将直接给出答案与解析`)
       if (ocr.fallback && ocr.fallback !== 'unavailable' && ocr.fallback !== 'blank') {
         warnings.push('印刷体通道未成功，已用视觉模型兜底（单通道降级），题干与公式请重点核对')
       }
@@ -282,29 +337,31 @@ export default async function flowRoutes(app: FastifyInstance) {
       if (!img.sample_id && trace[0]?.model.startsWith('mock')) {
         warnings.push('该图片未绑定演示样本，当前演示模式下无法产生识别结果')
       }
-      if (steps.some((s) => s.conf < 0.6)) warnings.push('存在置信度低于 0.6 的步骤，已标记为待确认')
-      if (diff.some((d) => d.status === 'conflict')) warnings.push('双通道存在读数冲突，需在确认页裁定')
-      if (logical.length && logical.length < steps.length) {
-        warnings.push(`已按学生书写逻辑把 ${steps.length} 行识别结果合并为 ${logical.length} 步，请核对分步是否与你的思路一致`)
+      if (allSteps.some((s) => s.conf < 0.6)) warnings.push('存在置信度低于 0.6 的步骤，已标记为待确认')
+      if (allDiff.some((d) => d.status === 'conflict')) warnings.push('双通道存在读数冲突，需在确认页裁定')
+      if (primaryLogical.length && primaryLogical.length < primary.steps.length) {
+        warnings.push(`已按学生书写逻辑把 ${primary.steps.length} 行识别结果合并为 ${primaryLogical.length} 步，请核对分步是否与你的思路一致`)
       }
 
       const result: RecognizeResult = {
         task_id: ctx.task_id,
         image_uri: `/api/images/${img.image_id}`,
         channel_ocr: { stem: ocr.stem, formulas: ocr.formulas, layout: ocr.layout },
-        channel_vision: { steps, removed_marks: vision.removed_marks, logical_steps: logical },
-        diff,
+        channel_vision: { steps: multi ? vision.steps : primary.steps, removed_marks: removedMarks, logical_steps: multi ? [] : primaryLogical },
+        diff: multi ? [] : primary.diff ?? [],
+        questions,
         meta: {
           provider_mode: trace[0]?.model.startsWith('mock') ? 'mock' : 'live',
           ocr_conf_avg: avgConf(ocr.formulas.map((f) => f.conf)),
           vision_conf_avg: visionAvg,
-          low_confidence: visionAvg < 0.7 || steps.some((s) => s.conf < 0.6),
+          low_confidence: visionAvg < 0.7 || allSteps.some((s) => s.conf < 0.6),
           warnings,
           model_trace: trace,
           ocr_fallback: ocr.fallback ?? null,
           ocr_layout: ocr.layout_source ?? 'model',
           ocr_conf_source: ocr.conf_source ?? 'model',
           prefetch: getPrefetch(ctx.task_id) ?? undefined,
+          knowledge_tags: getTagging(ctx.task_id) ?? undefined,
           oracle: img.sample_id && trace[0]?.model.startsWith('mock') ? SAMPLE_ORACLE[img.sample_id] ?? null : null,
         },
       }
@@ -347,6 +404,25 @@ export default async function flowRoutes(app: FastifyInstance) {
 
   /* ------------------------------ 回显确认 ------------------------------ */
 
+  /** T1：识别期知识标签状态（后台打标，不阻塞识别返回） */
+  app.get('/api/recognitions/:task_id/knowledge-tags', async (req) => {
+    const user = requireUser(req)
+    const { task_id } = req.params as { task_id: string }
+    const rec = repo.getRecognition(task_id)
+    if (!rec || rec.owner_id !== user.user_id) throw err.notFound('识别结果')
+    const snap = getTagging(task_id)
+    if (snap) return { task_id, ...snap }
+    return {
+      task_id,
+      state: 'skipped',
+      knowledge_points: [],
+      tag_ids: [],
+      source: 'none',
+      confidence: 0,
+      notice: '该识别任务没有打标记录（可能已过期）',
+    }
+  })
+
   app.post('/api/solutions/confirm', async (req) => {
     const user = requireUser(req)
     const body = (req.body ?? {}) as {
@@ -361,10 +437,32 @@ export default async function flowRoutes(app: FastifyInstance) {
       redo_of?: string
       /** A2：复制错题补做的确认来源 */
       source?: 'ocr' | 'copy'
+      /** 多题子题 id（q1/q2…）；不传时旧单题默认取第一题 */
+      sub_id?: string
+      /** T1：确认时定稿的知识标签（受控词表规范名，1–5 个）；未传则取识别期后台结果 */
+      knowledge_points?: string[]
     }
 
     const rec = repo.getRecognition(String(body.task_id ?? ''))
     if (!rec || rec.owner_id !== user.user_id) throw err.notFound('识别结果')
+
+    const subIdRaw = typeof body.sub_id === 'string' && body.sub_id.trim() ? body.sub_id.trim() : null
+    const recQuestions = rec.questions ?? []
+    let sub: SubQuestion | null = null
+    if (subIdRaw) {
+      sub = recQuestions.find((q) => q.sub_id === subIdRaw) ?? null
+      if (!sub) throw err.notFound('子题')
+      if (sub.question_type !== 'solution' && sub.question_type !== 'unknown') {
+        throw new ApiError(400, 'NOT_SOLUTION_TYPE', '该题为选择题/填空题，直接查看答案解析即可', '无需步骤确认')
+      }
+    } else if (recQuestions.length > 1) {
+      throw err.badRequest('多题识别结果必须指定 sub_id', 'SUB_ID_REQUIRED')
+    } else if (recQuestions.length === 1) {
+      sub = recQuestions[0]
+      if (sub.question_type !== 'solution' && sub.question_type !== 'unknown') {
+        throw new ApiError(400, 'NOT_SOLUTION_TYPE', '该题为选择题/填空题，直接查看答案解析即可', '无需步骤确认')
+      }
+    }
 
     const steps = Array.isArray(body.steps) ? body.steps : []
     if (!steps.length) throw err.badRequest('至少保留 1 个步骤', 'EMPTY_SOLUTION')
@@ -388,7 +486,8 @@ export default async function flowRoutes(app: FastifyInstance) {
     })
 
     // 服务端二次校验：冲突项必须已裁定，不存在「忽略冲突直接确认」的路径
-    const conflictSteps = rec.diff.filter((d) => d.status === 'conflict').map((d) => d.step)
+    const activeDiff = sub?.diff ?? rec.diff
+    const conflictSteps = activeDiff.filter((d) => d.status === 'conflict').map((d) => d.step)
     const resolved = new Set((body.resolved_conflicts ?? []).map(Number))
     const unresolved = conflictSteps.filter((s) => !resolved.has(s))
     if (unresolved.length) {
@@ -400,7 +499,20 @@ export default async function flowRoutes(app: FastifyInstance) {
       )
     }
 
-    const prev = repo.listConfirmationsByTask(rec.task_id)
+    // T1：确认时定稿知识标签（未传则取识别期后台结果；统一过受控词表，最多 5 个）
+    const taggingSnap = getTagging(rec.task_id)
+    const rawKp =
+      Array.isArray(body.knowledge_points) && body.knowledge_points.length
+        ? body.knowledge_points
+        : taggingSnap && taggingSnap.state === 'ready'
+          ? taggingSnap.knowledge_points
+          : []
+    const confirmedKp = normalizeKnowledgeTags(rawKp).canonical.slice(0, 5)
+
+    // 版本按 (task_id, sub_id) 分组：多题各子题互不覆盖，不能按整个 task_id 算 version
+    const prev = repo
+      .listConfirmationsByTask(rec.task_id)
+      .filter((c) => (c.sub_id ?? null) === subIdRaw)
     // 复做：只接受属于本人、且确实存在的原批改
     let redoOf: string | null = null
     if (body.redo_of) {
@@ -415,11 +527,13 @@ export default async function flowRoutes(app: FastifyInstance) {
       steps: cleanSteps,
       student_note: String(body.student_note ?? '').slice(0, 1000),
       edits: Array.isArray(body.edits) ? body.edits.slice(0, 200) : [],
-      excluded_marks: rec.channel_vision.removed_marks,
+      excluded_marks: sub?.removed_marks ?? rec.channel_vision.removed_marks,
       confirmed_by: user.user_id,
       stem: typeof body.stem === 'string' && body.stem.trim() ? body.stem.trim().slice(0, 2000) : null,
       redo_of: redoOf,
       source: body.source === 'copy' ? 'copy' : 'ocr',
+      sub_id: subIdRaw,
+      knowledge_points: confirmedKp,
     }
     repo.insertConfirmation(solution)
     return solution
@@ -445,10 +559,19 @@ export default async function flowRoutes(app: FastifyInstance) {
     // 需求①：识别期已把官方解答与模型解答并行取过，这里最多等一小会儿就复用，
     // 超时则按「官方未命中」继续走题库/模型兜底，不让学生为一个慢站点卡住。
     await awaitPrefetch(sol.task_id, env.official.prefetchWaitMs)
-    // B2：优先使用确认页修正过的题干，为空才回退识别原文
-    const result = await locateQuestion(rec, img?.sample_id ?? null, trace, sol.stem ?? null, { taskId: sol.task_id })
-    repo.insertLocate({ confirm_id: sol.confirm_id, owner_id: userId, result, created_at: nowIso() })
-    return result
+    // B2：题干优先级：确认页人工修正 > 子题题干 > 识别原文
+    const sub = sol.sub_id ? (rec.questions ?? []).find((q) => q.sub_id === sol.sub_id) : null
+    const stemOverride = sol.stem ?? (sub?.stem_text ? sub.stem_text : null)
+    const result = await locateQuestion(rec, img?.sample_id ?? null, trace, stemOverride, {
+      taskId: sol.task_id,
+      fallbackKnowledgePoints: sol.knowledge_points ?? [],
+    })
+    // T1：标签兜底与规范化：官方题源/模型路径可能为空 → 用确认时定稿的标签；统一映射到受控词表
+    const rawTags = result.knowledge_points?.length ? result.knowledge_points : sol.knowledge_points ?? []
+    const canonicalTags = normalizeKnowledgeTags(rawTags).canonical
+    const resultWithTags: LocateResult = canonicalTags.length ? { ...result, knowledge_points: canonicalTags } : result
+    repo.insertLocate({ confirm_id: sol.confirm_id, owner_id: userId, result: resultWithTags, created_at: nowIso() })
+    return resultWithTags
   }
 
   /** 识别期预取状态：官方解答查到没、模型解答好没好，前端据此显示但不阻塞 */
@@ -479,8 +602,10 @@ export default async function flowRoutes(app: FastifyInstance) {
     const sol = repo.getConfirmation(String(confirm_id ?? ''))
     if (!sol || sol.confirmed_by !== user.user_id) throw err.confirmRequired()
 
-    // 版本校验：批改只认最新一次确认，旧版本失效
-    const versions = repo.listConfirmationsByTask(sol.task_id)
+    // 版本校验：批改只认「同一子题」最新一次确认，旧版本失效（多题按 sub_id 分组）
+    const versions = repo
+      .listConfirmationsByTask(sol.task_id)
+      .filter((c) => (c.sub_id ?? null) === (sol.sub_id ?? null))
     const latest = Math.max(...versions.map((v) => v.version))
     if (sol.version !== latest) {
       throw new ApiError(409, 'STALE_CONFIRM', '该确认版本已被新的确认覆盖，请使用最新版本批改')
@@ -497,6 +622,7 @@ export default async function flowRoutes(app: FastifyInstance) {
     const trace: CallTrace[] = []
     const task = startTask('grade', user.user_id, async (ctx) => {
       const rec = repo.getRecognition(sol.task_id)
+      const sub = sol.sub_id ? (rec?.questions ?? []).find((q) => q.sub_id === sol.sub_id) : null
       ctx.setStage('读取确认结果', 25)
       const result: GradeResult = await gradeConfirmed({
         confirmed: sol,
@@ -514,9 +640,14 @@ export default async function flowRoutes(app: FastifyInstance) {
         notice: located.meta.notice,
         trace,
         oracle: rec?.meta.oracle ?? null,
-        origSteps: rec?.channel_vision.steps.map((s) => ({ idx: s.idx, text: s.text, latex: s.latex })),
+        origSteps: (sub ? sub.steps : rec?.channel_vision.steps ?? []).map((s) => ({ idx: s.idx, text: s.text, latex: s.latex })),
       })
       ctx.setStage('生成批改报告', 80)
+      // T1：知识标签随批改记录落库——以「确认时定稿的标签」为准（学生可改），为空才回退 locate 结果
+      const gradeKp = Array.from(
+        new Set((sol.knowledge_points?.length ? sol.knowledge_points : located.knowledge_points ?? []).filter(Boolean)),
+      )
+      if (gradeKp.length) result.knowledge_points = gradeKp
       repo.insertGrading(
         {
           task_id: ctx.task_id,
@@ -527,6 +658,9 @@ export default async function flowRoutes(app: FastifyInstance) {
           created_at: nowIso(),
           source: 'ocr',
           copied_from: null,
+          sub_id: sol.sub_id ?? null,
+          question_type: sub?.question_type ?? null,
+          knowledge_points: gradeKp,
         },
         (located.stem ?? '').slice(0, 90),
       )
@@ -540,6 +674,7 @@ export default async function flowRoutes(app: FastifyInstance) {
           {
             ownerId: user.user_id,
             gradeTaskId: ctx.task_id,
+            recognitionTaskId: sol.task_id,
             questionId: located.question_id,
             stem: located.stem ?? '',
             grading: result,
@@ -626,6 +761,26 @@ export default async function flowRoutes(app: FastifyInstance) {
     // 先追加小日志再返回：接口返回即耐久，整库快照后台合并（BUG-06）
     repo.upsertNote(task_id, user.user_id, text)
     return { ok: true, note: text, persisted: true, visibility: 'self_only', counted_in_stats: false }
+  })
+
+  /* --------------------- 选择题/填空题：直接答案 + 解析 --------------------- */
+
+  app.post('/api/direct-answers', async (req) => {
+    const user = requireUser(req)
+    const body = (req.body ?? {}) as { task_id?: string; sub_id?: string; force?: boolean }
+    const taskId = String(body.task_id ?? '').trim()
+    const subId = String(body.sub_id ?? '').trim()
+    if (!taskId || !subId) throw err.badRequest('缺少 task_id 或 sub_id', 'MISSING_PARAM')
+    const rec = repo.getRecognition(taskId)
+    if (!rec || rec.owner_id !== user.user_id) throw err.notFound('识别结果')
+    const trace: CallTrace[] = []
+    return resolveDirectAnswer({
+      taskId,
+      subId,
+      ownerId: user.user_id,
+      trace,
+      force: body.force === true,
+    })
   })
 
   app.get('/api/labels', async () => ({ labels: ERROR_LABELS as ErrorLabel[] }))

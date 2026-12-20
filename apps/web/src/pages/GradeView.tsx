@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { Tex } from '../components/Tex'
 import { Badge, Banner, ConfidenceMeter, PanelHead, Spinner } from '../components/ui'
 import { exportSinglePdf } from '../lib/pdf'
-import type { GradeResult } from '../lib/types'
+import type { GradeResult, SimilarResult } from '../lib/types'
 
 export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynman?: (id: string) => void; onRedo?: (id: string) => void }) {
   const { state } = flow
@@ -18,6 +18,25 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
   const [noteError, setNoteError] = useState<string | null>(null)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfNotice, setPdfNotice] = useState<string | null>(null)
+  // T3/T4：类似题推荐（按知识标签检索 + 高置信不足时联网补充）
+  const [similarBusy, setSimilarBusy] = useState(false)
+  const [similar, setSimilar] = useState<SimilarResult | null>(null)
+  const [similarError, setSimilarError] = useState<string | null>(null)
+  const similarEnabled = state.meta?.features?.similar_questions !== false
+  const kpList = grade.knowledge_points?.length ? grade.knowledge_points : locate?.knowledge_points ?? []
+
+  async function loadSimilar(force = false) {
+    setSimilarBusy(true)
+    setSimilarError(null)
+    try {
+      const res = force ? await api.refreshSimilar(grade.task_id) : await api.similar(grade.task_id, 5)
+      setSimilar(res)
+    } catch (e) {
+      setSimilarError(e instanceof Error ? e.message : '推荐加载失败')
+    } finally {
+      setSimilarBusy(false)
+    }
+  }
 
   async function exportPdf() {
     setPdfBusy(true)
@@ -180,14 +199,12 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
             <section className="panel">
               <PanelHead eyebrow="Provenance" title="溯源与知识点" sub={locate.source.license_note} />
               <div className="row" style={{ gap: 6 }}>
-                {locate.knowledge_points.map((k) => (
+                {kpList.map((k) => (
                   <Badge key={k} tone="neutral">
                     {k}
                   </Badge>
                 ))}
-                {locate.knowledge_points.length === 0 && (
-                  <span className="hint">未命中题库，暂无知识点标注</span>
-                )}
+                {kpList.length === 0 && <span className="hint">暂无知识标签（可回到确认页补标签）</span>}
               </div>
               <dl className="kv" style={{ marginTop: 12 }}>
                 <dt>题目来源</dt>
@@ -348,14 +365,79 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
               <button className="btn" disabled title="⑦ PDF 归档（下一阶段）">
                 导出 PDF
               </button>
-              <button className="btn" disabled title="同类题推荐（下一阶段）">
-                推荐同类题
+              <button
+                className="btn"
+                disabled={similarBusy || !similarEnabled}
+                title={
+                  similarEnabled
+                    ? '按知识标签检索题库；高置信不足时联网补充（联网结果仅供参考）'
+                    : '同类题推荐未启用'
+                }
+                onClick={() => void loadSimilar(Boolean(similar))}
+              >
+                {similarBusy ? <Spinner /> : null}
+                {similarBusy ? '推荐中…' : similar ? '刷新同类题' : '推荐同类题'}
               </button>
             </div>
             <div className="hint" style={{ marginTop: 8 }}>
               本题已自动加入艾宾浩斯队列（次日首次复习）。先复做，再讲给同学听，掌握态以第 2 轮重讲为准。
             </div>
           </section>
+
+          {similarError && <Banner tone="err">类似题推荐加载失败：{similarError}</Banner>}
+          {similar && (
+            <section className="panel">
+              <PanelHead
+                eyebrow="Similar"
+                title={`类似题推荐（${similar.items.length} 题）`}
+                sub={`题库高置信 ${similar.bank.matched_high} 条 / 阈值 ≥${similar.thresholds.min_results}${similar.meta.cached ? ' · 缓存' : ''}`}
+              />
+              {similar.items.length === 0 && (
+                <div className="hint">
+                  题库中暂无同标签题目{similar.fallback.triggered ? '，联网补充也未找到合格结果' : ''}。
+                </div>
+              )}
+              <div className="stack">
+                {similar.items.map((it, i) => (
+                  <div key={it.id} className="row" style={{ alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+                    <Badge tone={it.confidence === 'high' ? 'ok' : it.confidence === 'medium' ? 'warn' : 'neutral'}>
+                      {i + 1} · {it.confidence === 'high' ? '高置信' : it.confidence === 'medium' ? '中置信' : '低置信'}{' '}
+                      {it.score.toFixed(2)}
+                    </Badge>
+                    <Badge tone={it.origin === 'bank' ? 'info' : 'warn'}>
+                      {it.origin === 'bank' ? '题库' : '联网补充'}
+                    </Badge>
+                    {it.shared_tags.slice(0, 3).map((t) => (
+                      <Badge key={t} tone="neutral">
+                        {t}
+                      </Badge>
+                    ))}
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <div title={it.confidence_reason}>{it.stem}</div>
+                      <div className="hint">
+                        {it.recommend_reason}
+                        {it.difficulty ? ` · 难度 ${it.difficulty}` : ''}
+                      </div>
+                      {it.origin === 'online' && it.source.url && (
+                        <a
+                          className="hint"
+                          href={it.source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ textDecoration: 'underline' }}
+                        >
+                          来源：{it.source.site}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hint" style={{ marginTop: 8 }}>
+                {similar.notice}
+              </div>
+            </section>
+          )}
         </div>
       </div>
 
@@ -365,6 +447,11 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
             本题闭环完成：拍照 → 双通道识别 → 确认 v{state.confirm?.version ?? 1} → 定位 → 首次批改。
           </div>
         </div>
+        {state.subQuestions.length > 1 && state.activeSubId && (
+          <button className="btn" onClick={flow.backToMulti}>
+            返回题目列表
+          </button>
+        )}
         <button className="btn btn-primary" onClick={flow.reset}>
           再拍一道
         </button>

@@ -38,35 +38,23 @@ export const env = {
   llmTimeoutSec: Number(str(process.env.LLM_TIMEOUT_SEC, '120')) || 120,
   // 印刷体通道优先快速失败：模型不兼容时尽快切到视觉兜底，而不是让学生等 120 秒
   ocrTimeoutSec: Number(str(process.env.OCR_TIMEOUT_SEC, '20')) || 20,
-  /** 视觉档位：fast=8B（约 15–30s）| quality=32B（约 60–130s，更稳） */
-  visionProfile: (str(process.env.VISION_PROFILE, 'fast') || 'fast') === 'quality' ? 'quality' : 'fast',
-  /** 视觉单次超时：fast 90s / quality 180s，可用 VISION_TIMEOUT_SEC 覆盖 */
-  visionTimeoutSec:
-    Number(str(process.env.VISION_TIMEOUT_SEC, '')) ||
-    ((str(process.env.VISION_PROFILE, 'fast') || 'fast') === 'quality' ? 180 : 90),
+  /** 视觉单次超时（秒）：默认 90，可用 VISION_TIMEOUT_SEC 覆盖 */
+  visionTimeoutSec: Number(str(process.env.VISION_TIMEOUT_SEC, '90')) || 90,
   // 真题仅作来源标记，允许调用模型（BUG-15）
   modelExamPolicy: str(process.env.MODEL_EXAM_POLICY, 'allow'),
-  /** 视觉通道走哪家：siliconflow（默认，Qwen3-VL）| zhipu（GLM） */
-  visionProvider: (str(process.env.VISION_PROVIDER, 'siliconflow') || 'siliconflow') as 'siliconflow' | 'zhipu',
 
+  /**
+   * 模型路由（唯一事实来源，gateway/index.ts 的 resolveRole 读取）：
+   * - 照片识别（ocr / vision / OCR 兜底）→ 智谱 GLM-5.3-Flash
+   * - 其余文本/推理场景 → 硅基流动 DeepSeek-V4.1-Flash
+   * - ASR 语音转写保留专用音频模型（DeepSeek 为文本模型，不能转写音频）
+   */
   siliconflow: {
     baseUrl: str(process.env.SILICONFLOW_BASE_URL, 'https://api.siliconflow.cn/v1'),
-    keyOcr: str(process.env.SILICONFLOW_KEY_OCR),
     keyDeepseek: str(process.env.SILICONFLOW_KEY_DEEPSEEK),
     keyAsr: str(process.env.SILICONFLOW_KEY_ASR),
-    modelOcr: str(process.env.MODEL_OCR, 'Qwen/Qwen3-VL-8B-Instruct'),
-    modelVision: str(
-      process.env.MODEL_VISION,
-      (str(process.env.VISION_PROFILE, 'fast') || 'fast') === 'quality'
-        ? 'Qwen/Qwen3-VL-32B-Instruct'
-        : 'Qwen/Qwen3-VL-8B-Instruct',
-    ),
     modelDeepseek: str(process.env.MODEL_DEEPSEEK, 'deepseek-ai/DeepSeek-V4.1-Flash'),
     modelAsr: str(process.env.MODEL_ASR, 'XingChenAGI/XingChenASR-V3.2-Ultra'),
-    modelFeynman: str(
-      process.env.MODEL_FEYNMAN,
-      str(process.env.MODEL_DEEPSEEK, 'deepseek-ai/DeepSeek-V4.1-Flash'),
-    ),
   },
   zhipu: {
     baseUrl: str(process.env.ZHIPU_BASE_URL, 'https://open.bigmodel.cn/api/paas/v4'),
@@ -118,7 +106,7 @@ export const env = {
   /** 解题自检（第二遍验算修订）：默认开启，可用 REASON_SELF_CHECK=0 关闭 */
   reasonSelfCheck: str(process.env.REASON_SELF_CHECK, '1') !== '0',
 
-  /* ---------------- 官方题源（青师帮 / 学科网：检索 + AI 扒取） ---------------- */
+  /* ---------------- 权威题源（按优先级检索 + AI 扒取，功能一） ---------------- */
   official: {
     /** 总开关：OFFICIAL_SOLUTION=0 关闭识别期预取（不发起任何外网请求） */
     enabled: str(process.env.OFFICIAL_SOLUTION, '1') !== '0',
@@ -143,13 +131,23 @@ export const env = {
         ? str(process.env.SEARCH_BASE_URL, '')
         : str(process.env.SEARCH_BASE_URL, 'https://cn.bing.com/search'),
     ),
-    /** 只认这些域名（后缀匹配）的页面才算「权威题源」；命中后不允许回落到普通站点 */
-    sites: str(process.env.OFFICIAL_SITES, 'zxxk.com,zujuan.xkw.com,qingshibang.com')
+    /**
+     * 只认这些域名（后缀匹配）的页面才算「权威题源」；命中后不允许回落到普通站点。
+     * 逗号分隔，顺序即优先级（第 1 个为 P1）。
+     */
+    sites: str(
+      process.env.OFFICIAL_SITES,
+      'zxxk.com,jyeoo.com,zujuan.com,21cnjy.com,ks5u.com,zhongkao.com,ixueyi.com,jd100.com,zgkao.com,gaokzx.com,qingshibang.com',
+    )
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
-    /** 单次检索最多打开多少个候选页 */
-    maxPages: Number(str(process.env.OFFICIAL_MAX_PAGES, '3')) || 3,
+    /** 单次检索总抓页上限（默认覆盖 10 站每站 1 页） */
+    maxPages: Number(str(process.env.OFFICIAL_MAX_PAGES, '10')) || 10,
+    /** 单站抓页上限（避免一个高优先级站的 blocked 页耗光全局预算） */
+    maxPagesPerSite: Number(str(process.env.OFFICIAL_MAX_PAGES_PER_SITE, '1')) || 1,
+    /** 单次检索总预算（毫秒）：超预算即停并写 notice */
+    totalBudgetMs: Number(str(process.env.OFFICIAL_TOTAL_BUDGET_MS, '12000')) || 12000,
     /** 检索/抓页超时（秒） */
     timeoutSec: Number(str(process.env.OFFICIAL_TIMEOUT_SEC, '8')) || 8,
     /** 单页正文截断长度（喂给模型的字符数） */
@@ -177,6 +175,40 @@ export const env = {
     maxLinesPerStep: Number(str(process.env.STEP_MAX_LINES, '6')) || 6,
   },
 
+  /* ---------------- 类似题推荐（T3）与联网补充（T4） ---------------- */
+  similar: {
+    /** 高置信候选数量下限：不足则触发联网补充（T4 触发条件 C1） */
+    minResults: Number(str(process.env.SIMILAR_MIN_RESULTS, '3')) || 3,
+    /** 高置信分数线：score ≥ high 且共享 ≥1 个规范标签才算高置信 */
+    highScore: Number(str(process.env.SIMILAR_HIGH_SCORE, '0.62')) || 0.62,
+    /** top1 与 top2 的最小间距（仅作 confidence_reason 展示与告警，不作硬门槛） */
+    margin: Number(str(process.env.SIMILAR_MARGIN, '0.08')) || 0.08,
+    /** 默认返回条数上限（接口 limit 最大 10） */
+    limit: Number(str(process.env.SIMILAR_LIMIT, '5')) || 5,
+    /** 推荐缓存时长（秒） */
+    cacheTtlSec: Number(str(process.env.SIMILAR_CACHE_TTL_SEC, '86400')) || 86400,
+    /** 是否用模型润色推荐理由（默认关闭：只改文案不改入选） */
+    llmReason: str(process.env.SIMILAR_LLM_REASON, '0') === '1',
+    /** 手动刷新接口限流：每人每小时次数 */
+    refreshQuotaPerHour: Number(str(process.env.SIMILAR_REFRESH_QUOTA_PER_HOUR, '10')) || 10,
+    online: {
+      /** 总开关：0 = 不触发、不发任何外网请求、不调模型 */
+      enabled: str(process.env.SIMILAR_ONLINE, '1') !== '0',
+      /** 单次最多补几条联网结果 */
+      maxExtra: Number(str(process.env.SIMILAR_ONLINE_MAX, '3')) || 3,
+      /** 联网补充总超时（毫秒） */
+      timeoutMs: Number(str(process.env.SIMILAR_ONLINE_TIMEOUT_MS, '20000')) || 20000,
+      /** 每人每小时最多触发联网补充次数 */
+      quotaPerHour: Number(str(process.env.SIMILAR_ONLINE_QUOTA_PER_HOUR, '10')) || 10,
+      /** 联网补充所用模型；留空 = MODEL_DEEPSEEK（deepseek-ai/DeepSeek-V4.1-Flash） */
+      model: str(process.env.SIMILAR_ONLINE_MODEL, ''),
+      /** web 取证方式：auto=有 SEARCH_PROVIDER 用 API，否则抓 Bing 结果页；off=不联网 */
+      websearch: (str(process.env.SIMILAR_ONLINE_WEBSEARCH, 'auto') || 'auto') as 'auto' | 'api' | 'html' | 'off',
+      /** 失败缓存（秒）：同一题失败后这段时间内不重试联网 */
+      failCacheSec: Number(str(process.env.SIMILAR_ONLINE_FAIL_CACHE_SEC, '300')) || 300,
+    },
+  },
+
 
   /* ---------------- 题库导入（BANK_* / ADMIN_*，见题库导入需求说明 §8.2） ---------------- */
   /**
@@ -201,10 +233,8 @@ export const env = {
   adminToken: str(process.env.ADMIN_TOKEN),
 }
 
-/** 三把密钥齐备才算 live 可用；否则自动降级为 mock，并在 UI 明示（不允许静默伪装真实识别） */
-export const liveReady = Boolean(
-  env.siliconflow.keyOcr && env.zhipu.keyGlm && env.siliconflow.keyDeepseek,
-)
+/** 照片识别密钥（智谱）+ 文本推理密钥（DeepSeek）齐备才算 live 可用；否则自动降级为 mock，并在 UI 明示 */
+export const liveReady = Boolean(env.zhipu.keyGlm && env.siliconflow.keyDeepseek)
 
 export const effectiveMode: 'mock' | 'live' =
   env.providerMode === 'auto' ? (liveReady ? 'live' : 'mock') : env.providerMode

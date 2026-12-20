@@ -2,6 +2,62 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.7] - 2026-12-20
+
+基线 `0.6.0`（`a5aa960`）。本轮共 7 项能力：权威题源优先检索、多题自动识别与直接答案解析、模型按场景路由（功能一～三），以及识别期知识标签、费曼探针池、类似题推荐、高置信不足时联网补充（T1～T4）。
+
+### 功能一：权威题库按优先级检索
+
+- `OFFICIAL_SITES` 改为有序白名单：学科网 → 菁优网 → 组卷网 → 21世纪教育网 → 高考资源网 → 中考网 → 爱学网 → 简单学习网 → zgkao → gaokzx（青师帮保留为 P11 兼容项）。
+- `modules/official/search.ts` 改为逐站 `site:` 限定检索；`modules/official/index.ts` 按优先级「检索 → 抓页 → AI 判同题」短路，命中即停，动态 notice 说明已查/未查站点与预算。
+- 新增 `OFFICIAL_MAX_PAGES_PER_SITE`、`OFFICIAL_TOTAL_BUDGET_MS`；通用检索结果中的白名单站点按优先级置顶。
+
+### 功能二：多题自动识别与直接答案解析
+
+- 识别输出新增 `questions[]`（`sub_id/idx/bbox/stem_text/question_type/options/steps/removed_marks`），旧结构自动包装为单题；多题自动切分，解答题逐题确认批改（version 按 `(task_id, sub_id)` 隔离）。
+- 选择题/填空题/判断题：`POST /api/direct-answers` 直接输出答案 + 解析（题库精确/相似 → 权威题源 → 模型 `direct` 角色），响应与页面不包含 nodes/steps/skeleton/derivation；新增 `MultiResultView` 多题结果页。
+
+### 功能三：模型按场景路由
+
+- 题目照片识别（`ocr` / `vision` / OCR 兜底）统一走智谱 GLM-5.3-Flash；其余文本/推理场景（含 `direct`）统一走硅基流动 DeepSeek-V4.1-Flash；ASR 保留专用模型。
+- `gateway/index.ts` 新增 `resolveRole()` 单一事实来源；`liveReady` 改为 `ZHIPU_KEY_GLM && SILICONFLOW_KEY_DEEPSEEK`；`MODEL_OCR/MODEL_VISION/MODEL_FEYNMAN/VISION_PROVIDER` 废弃。
+
+### T1：识别期知识标签
+
+- 新增 `modules/knowledge/tagging.ts`（受控词表归一化：别名 → 规范名，≤5 个）与 `modules/knowledge/prefetch.ts`（识别期后台打标，不阻塞识别返回）。
+- 新增受控词表 `assets/bank/knowledge-tags.json`（**155 个规范标签 / 1007 个别名**），由 `scripts/build-tag-dict.mjs` 从题库标签自动归一化生成。
+- 新增 `GET /api/recognitions/:task_id/knowledge-tags`；`RecognizeResult.meta.knowledge_tags` 同步下发快照。
+- 落库链路：确认时定稿（`ConfirmedSolution.knowledge_points`）→ 定位兜底（官方题源/模型路径为空时回退确认标签）→ 批改写入 `GradingRec.knowledge_points`；`LocateResult.knowledge_points` 统一映射到受控词表。
+- 前端：确认页新增标签编辑（删除 / 回车添加，≤5 个，单个 ≤40 字），批改页知识点改读定稿标签。
+
+### T2：识别期费曼探针池
+
+- 新增 `modules/feynman/pool.ts` 与 `feynman_probe_pool` 集合：识别期预生成不依赖具体错因的题目级追问（AI 优先、模板兜底）。
+- 探针池优先按 `recognition_task_id` 精确关联，回退 `stem_hash`；`ensureProbes` 定向追问不足 3 条时自动从池补足（去重、优先不同类型），并记录 `origin: 'grade' | 'pool'`。
+- `feynman/service.ts` 取题顺序统一为 定向追问 → 探针池 → 模板；`live.ts` 新增 `probe_kind=topic` 的题目级提示词分支。
+
+### T3：按知识标签检索类似题
+
+- 新增 `modules/similar/retrieve.ts`（纯函数打分：`0.55×标签交集 + 0.15×专题 + 0.10×难度 + 0.20×题干相似度`，高置信 = `score ≥ 0.62` 且共享 ≥1 个规范标签）与 `modules/similar/service.ts`（检索 + 缓存 + 降级）。
+- 新增 `GET /api/gradings/:task_id/similar`、`POST /api/gradings/:task_id/similar/refresh`，结果缓存 24h（`similar_recommendations`），刷新按人限流 10 次/小时。
+- `meta.ts` 的 `features.similar_questions` 由 `false` 改为 `true`，`scripts/e2e.ts` 断言同步；批改页「推荐同类题」按钮与结果面板开放（含来源、置信度、共享标签、推荐理由）。
+
+### T4：高置信不足时联网补充（DeepSeek-V4.1-Flash）
+
+- 新增 `modules/similar/online.ts`（触发判定、URL 白名单校验、置信度计算、后处理计数）与 `modules/similar/websearch-lite.ts`（web 取证层：优先 `SEARCH_PROVIDER` API，否则抓搜索结果页 HTML）。
+- 触发条件：C1 题库高置信候选 < `SIMILAR_MIN_RESULTS`（默认 3）；C2 候选耗尽且不足 limit；C3 top1 未过 `SIMILAR_HIGH_SCORE`。`SIMILAR_ONLINE=0` 时不触发、不联网、不调模型。
+- 硬约束：模型返回的 URL 必须属于本次检索结果集合，否则丢弃并计入 `dropped.fabricated_url`；置信度公式 `0.45×relevance + 0.35×tag_match + 0.20×0.6`，最高只到「中」（不得为「高」）；`verified` 恒为 false，`confidence_reason` 必含分数构成、共享标签、来源域名与「联网补充，未经题库互校」固定说明。
+- 修复取证层缺陷：原用转纯文本的 `fetchHtml` 导致 `parseBingHtml` 解析恒为空，改为 `fetchRawHtml` 取原始 HTML；检索串改为「标签在前 + 清洗题面 + 固定尾巴」，并在首轮召回不足时按纯标签补一次检索。
+- mock 模式硬拦：`status=disabled`、`error=mock_mode`，不产生任何外网请求。
+
+### 兼容性
+
+- 新增字段一律可选，`data/db.json` 旧数据不迁移也能启动；新集合（`feynman_probe_pool`、`similar_recommendations`）已并入 `store/db.ts` 的 `empty()`。
+
+### 验证
+
+- server typecheck ✅ / web `tsc --noEmit` ✅ / `test:unit` 72/72 ✅ / `test:symbols` 8/8 ✅ / `test:fixes` 37/37 ✅ / `test:similar` ✅ / `test:similar-online` ✅ / `test:e2e` 8 样本 ✅ / `build` ✅ / `check:secrets` ✅。
+
 ## [0.4.5] - 2026-12-14
 
 按《拍题识别与分步判分 · 需求对齐》改造两条主链路。

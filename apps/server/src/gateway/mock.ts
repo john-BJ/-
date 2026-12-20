@@ -7,6 +7,7 @@ import type {
   RemovedMark,
   SolutionNode,
   StandardSolution,
+  SubQuestion,
   VisionStep,
 } from '../types'
 
@@ -23,6 +24,8 @@ export interface VisionOutput {
   removed_marks: RemovedMark[]
   /** AI 通道顺带读出的印刷体题干（识别期预取官方解答的依据；读不出为 null） */
   stem_text?: string | null
+  /** 多题切分结果：单题也包装为长度 1；mock 旧结构可不填，由路由层包装 */
+  questions?: SubQuestion[]
 }
 
 export function mockOcr(sample: Sample): OcrOutput {

@@ -79,7 +79,7 @@ export function SettingsPanel({
         <section>
           <div className="spread" style={{ marginBottom: 8 }}>
             <div className="field-label" style={{ margin: 0 }}>
-              模型连接（五通道）
+              模型连接（按场景路由）
             </div>
             <button className="btn btn-sm" onClick={() => void test()} disabled={busy}>
               {busy ? <Spinner /> : null}
@@ -100,7 +100,7 @@ export function SettingsPanel({
             <>
               <Banner tone={health.live_ready ? 'ok' : 'warn'}>
                 当前模式：<strong>{health.mode === 'live' ? '真实模型' : '演示样本'}</strong>
-                {!health.live_ready && health.mode === 'mock' && '（三把密钥未配齐或 PROVIDER_MODE=mock）'}
+                {!health.live_ready && health.mode === 'mock' && '（模型密钥未配齐或 PROVIDER_MODE=mock）'}
               </Banner>
               <div className="provider-list">
                 {health.providers.map((p) => {
@@ -148,7 +148,7 @@ export function SettingsPanel({
             已实现：① 拍照上传 → ② 双通道识别 → ②b 回显确认（题干可修正）→ ③ 题库优先定位 →
             ④ 首次批改 → ⑤ 艾宾浩斯复习 → ⑥ 讲解检验 → 补做（复制错题）→ ⑦ PDF 归档。
             <br />
-            ⑦ PDF 归档已开放：批改页/台账详情可单题导出，台账可勾选多题合订。同类题推荐仍未实现（入口置灰）。
+            ⑦ PDF 归档已开放：批改页/台账详情可单题导出，台账可勾选多题合订。同类题推荐已开放：批改页点「推荐同类题」（按知识标签检索题库，高置信不足时联网补充，联网结果仅供参考）。
           </div>
         </section>
 

@@ -1,4 +1,5 @@
-import { repo, type FeynmanRoundRec, type FeynmanSessionRec } from '../../store/db'
+import { repo, type FeynmanProbeRec, type FeynmanRoundRec, type FeynmanSessionRec } from '../../store/db'
+import { stemHashOf } from '../../bank/loader'
 import { call, type CallTrace } from '../../gateway'
 import { newId, nowIso } from '../../lib/util'
 import { similarity } from '../../lib/similarity'
@@ -40,6 +41,8 @@ interface Ctx {
   nodes: SolutionNode[]
   label: ErrorLabel | null
   node: SolutionNode | null
+  /** T2：题干（用于探针池按 stem_hash 兜底取题） */
+  stem: string
 }
 
 function loadCtx(ownerId: string, gradeTaskId: string): Ctx {
@@ -51,7 +54,33 @@ function loadCtx(ownerId: string, gradeTaskId: string): Ctx {
   const label = g.result.error_localization.primary_label
   const badIdx = g.result.node_judgement.findIndex((j) => j.verdict !== 'correct')
   const node = nodes[badIdx >= 0 ? badIdx : 0] ?? null
-  return { grading: g.result, nodes, label, node }
+  return { grading: g.result, nodes, label, node, stem: String(loc?.stem ?? '') }
+}
+
+/**
+ * T2：会话取题顺序 = 首次批改定向探针（feynman_probes）→ 题目级探针池（feynman_probe_pool，按 stem_hash）。
+ * 池内探针没有 batch 维度的 template_id，这里用 `pool:<pool_id>` 标记来源。
+ */
+function listSessionProbes(ownerId: string, gradeTaskId: string, stem: string): FeynmanProbeRec[] {
+  const graded = repo.listProbes(ownerId, gradeTaskId)
+  if (graded.length) return graded
+  if (!stem) return []
+  return repo.listPoolProbes(ownerId, stemHashOf(stem)).map((p) => ({
+    probe_id: p.pool_id,
+    owner_id: p.owner_id,
+    grade_task_id: gradeTaskId,
+    question_id: p.question_id,
+    probe_text: p.probe_text,
+    target_error: p.target_error,
+    key_idea: p.key_idea,
+    difficulty: p.difficulty,
+    probe_type: p.probe_type,
+    source: p.source,
+    template_id: `pool:${p.pool_id}`,
+    created_at: p.created_at,
+    origin: 'pool',
+    pool_probe_id: p.pool_id,
+  }))
 }
 
 function buildSlots(ctx: Ctx, extra: Partial<TemplateSlots> = {}): TemplateSlots {
@@ -132,8 +161,8 @@ export function startSession(ownerId: string, gradeTaskId: string): SessionView 
           return r
         })()
 
-  // C1：优先用首次批改时生成的追问（台账内），只作评分依据，前端不下发原文
-  const probes = repo.listProbes(ownerId, gradeTaskId)
+  // C1 + T2：优先用首次批改时生成的定向追问；缺失时回退识别期题目级探针池；只作评分依据，前端不下发原文
+  const probes = listSessionProbes(ownerId, gradeTaskId, ctx.stem)
   const firstProbe = probes[0]
 
   repo.insertRound({
@@ -295,7 +324,7 @@ export async function submitRound(
 
   // 术语闸门：先词表命中，命中才让评分器顺带判断"有没有解释"
   const hitWord = JARGON_WORDS.find((w) => answer.includes(w)) ?? null
-  const probes = repo.listProbes(ownerId, s.grade_task_id)
+  const probes = listSessionProbes(ownerId, s.grade_task_id, ctx.stem)
   const score = await scoreAnswer(ctx, round.q_text, answer, hitWord, trace, probes)
 
   const rawVerdict = decideVerdict(score, answer)

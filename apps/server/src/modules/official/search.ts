@@ -1,18 +1,19 @@
 import { env } from '../../env'
 import type { CallTrace } from '../../gateway'
 import { logger } from '../../lib/logger'
-import { knownSites, siteFilter, siteOfUrl } from './sites'
+import { knownSites, siteFilterFor, siteOfUrl, sitesByPriority, type AuthSite } from './sites'
 import { decodeEntities, fetchHtml } from './http'
 
 /**
- * 权威题源检索（需求①：识别期就另行发请求去青师帮/学科网找官方解答）。
+ * 权威题源检索（功能一：按优先级逐站检索）。
  *
  * 三条路：
  *  html    直接抓搜索引擎结果页（默认，无密钥；题目原文不进请求体，只用题干关键词）
  *  searxng 自建 SearXNG JSON
  *  bing    Bing Web Search v7（需 SEARCH_KEY）
  *
- * 结果一律按域名白名单过滤，非权威站点不回传给上层。
+ * 每个站点单独发 `site:` 限定查询，结果一律按域名白名单过滤；
+ * 上层（official/index.ts）按 priority 顺序逐站调用，命中即停。
  */
 export interface SearchCandidate {
   site: string
@@ -20,6 +21,28 @@ export interface SearchCandidate {
   url: string
   title: string
   snippet: string
+  priority?: number
+}
+
+export interface SearchRow {
+  url: string
+  title: string
+  snippet: string
+}
+
+export interface SiteSearchOutcome {
+  site: AuthSite
+  candidates: SearchCandidate[]
+  outcome: 'candidates' | 'no_result' | 'error'
+  ms: number
+  note?: string
+}
+
+export interface SearchDeps {
+  /** 可注入的检索实现（单测用）；默认按 OFFICIAL_PROVIDER 走 searchHtml / searchJson */
+  searchRows?: (query: string, trace: CallTrace[]) => Promise<SearchRow[]>
+  /** 可注入的站点列表（单测用）；默认 knownSites() */
+  sites?: () => AuthSite[]
 }
 
 /** 题干 → 检索串：去 LaTeX 标记、去括号、截到 80 字，避免把整题原样外发 */
@@ -47,8 +70,8 @@ export function unwrapBingUrl(href: string): string {
 }
 
 /** 解析 Bing 结果页：兼容 b_algo 的 h2>a 与新版 b_tpcn>a.tilk 两种结构 */
-export function parseBingHtml(html: string): { url: string; title: string; snippet: string }[] {
-  const out: { url: string; title: string; snippet: string }[] = []
+export function parseBingHtml(html: string): SearchRow[] {
+  const out: SearchRow[] = []
   const blocks = String(html ?? '').split(/<li class="b_algo"/i).slice(1)
   for (const block of blocks) {
     const h2 = /<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block)
@@ -67,9 +90,8 @@ export function parseBingHtml(html: string): { url: string; title: string; snipp
 }
 
 /**
- * 站内检索探活：学科网首页/搜索页对无浏览器环境的请求返回 JS 挑战页或 403。
- * 这里只记录「尝试过、被拦了」这一事实，让 notice 能讲清是「没有」还是「拿不到」，
- * 而不是把反爬当成「这题不存在」。
+ * 站内检索探活：只对配置了 searchUrl 的站点发起（不再为所有站点盲拼 URL）。
+ * 未配置 searchUrl 的站点不猜测、不请求；上层以检索结果的 no_result / blocked 说明原因。
  */
 export async function probeSiteSearch(
   stem: string,
@@ -78,10 +100,11 @@ export async function probeSiteSearch(
   const q = buildOfficialQuery(stem)
   if (!q) return []
   const seen = new Set<string>()
-  const probes = knownSites()
+  const probes = sitesByPriority()
+    .filter((s) => Boolean(s.searchUrl))
     .filter((s) => (seen.has(s.name) ? false : (seen.add(s.name), true)))
     .map((s) => ({
-      url: `https://www.${s.hosts[0]}/so/?keyword=${encodeURIComponent(q)}`,
+      url: String(s.searchUrl).replace(/\{q\}/g, encodeURIComponent(q)),
       site: s.name,
     }))
   const out: { url: string; site: string; outcome: 'blocked' | 'empty'; note: string }[] = []
@@ -103,7 +126,7 @@ export async function probeSiteSearch(
   return out
 }
 
-async function searchHtml(query: string, trace: CallTrace[]): Promise<{ url: string; title: string; snippet: string }[]> {
+async function searchHtml(query: string, trace: CallTrace[]): Promise<SearchRow[]> {
   const started = Date.now()
   const url = `${env.official.searchBase.replace(/\/$/, '')}?q=${encodeURIComponent(query)}&setlang=zh-CN&count=20`
   const page = await fetchHtml(url)
@@ -115,7 +138,7 @@ async function searchHtml(query: string, trace: CallTrace[]): Promise<{ url: str
   return parseBingHtml(page.text)
 }
 
-async function searchJson(query: string, trace: CallTrace[]): Promise<{ url: string; title: string; snippet: string }[]> {
+async function searchJson(query: string, trace: CallTrace[]): Promise<SearchRow[]> {
   const started = Date.now()
   const provider = env.official.provider
   const base = env.official.searchBase.replace(/\/$/, '')
@@ -147,23 +170,83 @@ async function searchJson(query: string, trace: CallTrace[]): Promise<{ url: str
   }
 }
 
-export async function searchAuthoritative(stem: string, trace: CallTrace[]): Promise<SearchCandidate[]> {
+function defaultSearcher(): (query: string, trace: CallTrace[]) => Promise<SearchRow[]> {
+  return env.official.provider === 'html' ? searchHtml : searchJson
+}
+
+function pickForSite(rows: SearchRow[], site: AuthSite): SearchCandidate[] {
+  const out: SearchCandidate[] = []
+  const seen = new Set<string>()
+  for (const r of rows) {
+    const s = siteOfUrl(r.url)
+    if (!s || s.id !== site.id) continue
+    if (seen.has(r.url)) continue
+    seen.add(r.url)
+    out.push({ site: s.id, siteName: s.name, url: r.url, title: r.title, snippet: r.snippet, priority: s.priority })
+  }
+  return out
+}
+
+/**
+ * 单站检索：只查当前站点，结果必须落在该站点域名内。
+ * 中文长句 + site: 常被搜索引擎忽略：第一次无结果时用「加引号的核心题面」再查一次。
+ */
+export async function searchForSite(
+  stem: string,
+  site: AuthSite,
+  trace: CallTrace[],
+  deps: SearchDeps = {},
+): Promise<SiteSearchOutcome> {
+  const started = Date.now()
+  if (!env.official.enabled || env.official.provider === 'none') {
+    return { site, candidates: [], outcome: 'no_result', ms: 0, note: '官方题源检索未启用' }
+  }
+  const q = buildOfficialQuery(stem)
+  if (!q) return { site, candidates: [], outcome: 'no_result', ms: 0, note: '题面为空' }
+  const search = deps.searchRows ?? defaultSearcher()
+  const expr = siteFilterFor(site)
+  try {
+    let rows = await search(`${q} ${expr} 答案`, trace)
+    let candidates = pickForSite(rows, site)
+    if (!candidates.length) {
+      rows = await search(`"${q}" ${expr} 答案`, trace)
+      candidates = pickForSite(rows, site)
+    }
+    return {
+      site,
+      candidates,
+      outcome: candidates.length ? 'candidates' : 'no_result',
+      ms: Date.now() - started,
+      note: candidates.length ? undefined : '检索无结果',
+    }
+  } catch (e) {
+    return {
+      site,
+      candidates: [],
+      outcome: 'error',
+      ms: Date.now() - started,
+      note: (e as Error).message.slice(0, 120),
+    }
+  }
+}
+
+/**
+ * 兼容入口：按优先级逐站检索并返回扁平候选（带 priority，已排序）。
+ * 正式定位链路在 official/index.ts 里逐站「检索→抓页→抽取」短路，不预先拉全站候选。
+ */
+export async function searchAuthoritative(
+  stem: string,
+  trace: CallTrace[],
+  deps: SearchDeps = {},
+): Promise<SearchCandidate[]> {
   if (!env.official.enabled || env.official.provider === 'none') return []
   const q = buildOfficialQuery(stem)
   if (!q) return []
-  const query = `${q} ${siteFilter()} 答案`
-  const pick = (rows: { url: string; title: string; snippet: string }[]): SearchCandidate[] =>
-    rows
-      .map((r) => {
-        const s = siteOfUrl(r.url)
-        return s ? { site: s.id, siteName: s.name, url: r.url, title: r.title, snippet: r.snippet } : null
-      })
-      .filter(Boolean) as SearchCandidate[]
-
-  const search = env.official.provider === 'html' ? searchHtml : searchJson
-  let rows = pick(await search(query, trace))
-  // 中文长句 + site: 组合常被搜索引擎忽略：退一步用「加引号的核心题面」再查一次，
-  // 结果仍按域名白名单过滤，只有真落在学科网/青师帮的页面才算候选。
-  if (!rows.length) rows = pick(await search(`"${q}" 答案`, trace))
-  return rows
+  const sites = (deps.sites ?? knownSites)().slice().sort((a, b) => a.priority - b.priority)
+  const out: SearchCandidate[] = []
+  for (const site of sites) {
+    const r = await searchForSite(stem, site, trace, deps)
+    out.push(...r.candidates)
+  }
+  return out.sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999))
 }

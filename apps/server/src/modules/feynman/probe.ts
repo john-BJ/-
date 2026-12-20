@@ -1,5 +1,7 @@
 import { call, type CallTrace } from '../../gateway'
 import { repo, type FeynmanProbeRec } from '../../store/db'
+import { stemHashOf } from '../../bank/loader'
+import { pickPoolTopUp } from './pool'
 import { newId, nowIso } from '../../lib/util'
 import type { ErrorLabel, GradeResult, SolutionNode } from '../../types'
 import { LABEL_TO_PROBE, normalizeSlots, renderWithFallback } from './templates'
@@ -16,6 +18,8 @@ import { LABEL_TO_PROBE, normalizeSlots, renderWithFallback } from './templates'
 export interface ProbeContext {
   ownerId: string
   gradeTaskId: string
+  /** T2：识别任务 id（用于精确关联识别期探针池；缺省时退回 stem_hash 匹配） */
+  recognitionTaskId?: string | null
   questionId: string | null
   stem: string
   grading: GradeResult
@@ -25,7 +29,35 @@ export interface ProbeContext {
 export async function ensureProbes(ctx: ProbeContext, trace: CallTrace[]): Promise<FeynmanProbeRec[]> {
   if (repo.hasProbes(ctx.ownerId, ctx.gradeTaskId)) return repo.listProbes(ctx.ownerId, ctx.gradeTaskId)
 
-  const created = await generate(ctx, trace)
+  const created: FeynmanProbeRec[] = (await generate(ctx, trace)).map((p) => ({ ...p, origin: 'grade' as const, pool_probe_id: null }))
+  // T2：定向探针不足 3 条时从题目级探针池补足（probe_text 去重、优先不同类型）
+  try {
+    const stemHash = ctx.stem ? stemHashOf(ctx.stem) : ''
+    if (created.length < 3) {
+      const byTask = ctx.recognitionTaskId ? repo.listPoolProbesByTask(ctx.ownerId, ctx.recognitionTaskId) : []
+      const pool = byTask.length ? byTask : stemHash ? repo.listPoolProbes(ctx.ownerId, stemHash) : []
+      for (const p of pickPoolTopUp(created, pool, 3)) {
+        created.push({
+          probe_id: newId('fp'),
+          owner_id: ctx.ownerId,
+          grade_task_id: ctx.gradeTaskId,
+          question_id: ctx.questionId,
+          probe_text: p.probe_text,
+          target_error: p.target_error,
+          key_idea: p.key_idea,
+          difficulty: p.difficulty,
+          probe_type: p.probe_type,
+          source: p.source,
+          template_id: null,
+          created_at: new Date().toISOString(),
+          origin: 'pool',
+          pool_probe_id: p.pool_id,
+        })
+      }
+    }
+  } catch {
+    /* 池补足失败不影响定向探针 */
+  }
   for (const p of created) repo.insertProbe(p)
   return created
 }

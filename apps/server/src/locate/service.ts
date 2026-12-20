@@ -31,7 +31,7 @@ export async function locateQuestion(
   sampleId: string | null,
   trace: CallTrace[],
   stemOverride?: string | null,
-  opts: { taskId?: string } = {},
+  opts: { taskId?: string; fallbackKnowledgePoints?: string[] } = {},
 ): Promise<LocateResult> {
   const ocrStem = recognize.channel_ocr.stem.map((b) => b.text).join('')
   const stemText = String(stemOverride ?? '').trim() || ocrStem
@@ -95,7 +95,7 @@ export async function locateQuestion(
     return bankHit(top.q, top.score, 'fingerprint', dual)
   }
 
-  /* ---------------- 4) 权威题源：青师帮/学科网的官方解答（需求①） ---------------- */
+  /* ---------------- 4) 权威题库（按优先级）：学科网/菁优网/组卷网等的官方解答 ---------------- */
   // 识别期已经预取过（官方 + 模型并行）；这里先读预取结论，缺失才现查一次（有缓存，不重复抓页）。
   const prefetched = opts.taskId ? prefetchedOfficial(opts.taskId) : null
   let official = prefetched
@@ -120,7 +120,10 @@ export async function locateQuestion(
       hit: false,
       question_id: null,
       stem: stemText || null,
-      knowledge_points: preModel?.knowledge_points ?? [],
+      // T1：官方题源路径的标签以预取模型为准，为空时回退确认时定稿的标签
+      knowledge_points: preModel?.knowledge_points?.length
+        ? preModel.knowledge_points
+        : opts.fallbackKnowledgePoints ?? [],
       standard_solution: official.solution,
       source: {
         type: 'official_web',
@@ -158,7 +161,9 @@ export async function locateQuestion(
     hit: false,
     question_id: null,
     stem: stemText || null,
-    knowledge_points: solved.knowledge_points,
+    knowledge_points: solved.knowledge_points?.length
+      ? solved.knowledge_points
+      : opts.fallbackKnowledgePoints ?? [],
     standard_solution: {
       method: solved.solution.method,
       nodes: solved.solution.nodes,

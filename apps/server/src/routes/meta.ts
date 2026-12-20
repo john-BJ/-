@@ -40,7 +40,7 @@ export default async function metaRoutes(app: FastifyInstance) {
         review_scheduling: true,
         feynman_followup: true,
         pdf_archive: true,
-        similar_questions: false,
+        similar_questions: true,
       },
     }
   })

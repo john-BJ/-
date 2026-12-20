@@ -5,7 +5,7 @@ import crypto from 'node:crypto'
 import { env, ensureDirs } from '../env'
 import { ApiError } from '../lib/errors'
 import { logger } from '../lib/logger'
-import type { ConfirmedSolution, GradeResult, LocateResult, RecognizeResult, TaskState } from '../types'
+import type { ConfirmedSolution, DirectAnswerRec, GradeResult, LocateResult, RecognizeResult, TaskState } from '../types'
 
 /* --------------------------------- 记录类型 -------------------------------- */
 
@@ -57,10 +57,18 @@ export interface GradingRec {
   result: GradeResult
   derivation: { text: string; latex: string | null }[]
   created_at: string
+  /** T1：批改时的知识标签快照（旧数据缺省时回退 locate） */
+  knowledge_points?: string[]
   /** ocr=常规批改；copy=复制错题补做（不进台账卡片、不建复习计划） */
   source?: 'ocr' | 'copy'
   /** 复制错题指向的原批改 task_id */
   copied_from?: string | null
+  /** 多题子题 id（q1/q2…） */
+  sub_id?: string | null
+  /** 题型（单题旧记录可为空） */
+  question_type?: string | null
+  /** steps=常规分步批改；direct=直接答案解析（预留，默认不写入） */
+  grading_mode?: 'steps' | 'direct'
 }
 
 export interface NoteRec {
@@ -267,6 +275,41 @@ export interface FeynmanProbeRec {
   source: 'ai' | 'template'
   template_id: string | null
   created_at: string
+  /** T2：来源——首次批改定向生成（grade）还是识别期探针池补足（pool） */
+  origin?: 'grade' | 'pool'
+  pool_probe_id?: string | null
+}
+
+/** T2：题目级费曼探针池（识别期预生成，不依赖具体错因；原文只服务端可见） */
+export interface FeynmanProbePoolRec {
+  pool_id: string
+  owner_id: string
+  recognition_task_id: string
+  stem_hash: string
+  question_id: string | null
+  probe_text: string
+  target_error: string
+  key_idea: string
+  difficulty: 1 | 2 | 3
+  probe_type: string
+  source: 'ai' | 'template'
+  created_at: string
+}
+
+/** T3/T4：类似题推荐缓存（按 grade_task_id 归属，TTL 由 expires_at 控制） */
+export interface SimilarRecommendationRec {
+  grade_task_id: string
+  owner_id: string
+  question_id: string | null
+  knowledge_points: string[]
+  topic: string | null
+  bank_result: unknown
+  online_result: unknown | null
+  fallback: unknown | null
+  created_at: string
+  expires_at: string
+  /** 在线失败缓存截止时间（5 分钟内不重试） */
+  online_failed_until?: string | null
 }
 
 /* --------------------------------- 数据库 --------------------------------- */
@@ -354,6 +397,9 @@ class Repo {
       user_questions: [],
       copy_attempts: [],
       feynman_probes: [],
+      direct_answers: [],
+      feynman_probe_pool: [],
+      similar_recommendations: [],
     }
   }
 
@@ -1147,6 +1193,43 @@ class Repo {
       .sort((a: CopyAttemptRec, b: CopyAttemptRec) => b.created_at.localeCompare(a.created_at))
   }
 
+  /* ---------------- T2：题目级探针池 ---------------- */
+
+  insertPoolProbe(rec: FeynmanProbePoolRec) {
+    this.tx(() => this.data.feynman_probe_pool.push({ ...rec }))
+  }
+
+  listPoolProbes(owner_id: string, stem_hash: string): FeynmanProbePoolRec[] {
+    return (this.data.feynman_probe_pool as FeynmanProbePoolRec[])
+      .filter((r) => r.owner_id === owner_id && r.stem_hash === stem_hash)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.pool_id.localeCompare(b.pool_id))
+  }
+
+  listPoolProbesByTask(owner_id: string, recognition_task_id: string): FeynmanProbePoolRec[] {
+    return (this.data.feynman_probe_pool as FeynmanProbePoolRec[])
+      .filter((r) => r.owner_id === owner_id && r.recognition_task_id === recognition_task_id)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.pool_id.localeCompare(b.pool_id))
+  }
+
+  hasPoolProbes(owner_id: string, stem_hash: string): boolean {
+    return (this.data.feynman_probe_pool as FeynmanProbePoolRec[]).some((r) => r.owner_id === owner_id && r.stem_hash === stem_hash)
+  }
+
+  /* ---------------- T3/T4：类似题推荐缓存 ---------------- */
+
+  getSimilarRec(grade_task_id: string): SimilarRecommendationRec | undefined {
+    return (this.data.similar_recommendations as SimilarRecommendationRec[]).find((r) => r.grade_task_id === grade_task_id)
+  }
+
+  upsertSimilarRec(rec: SimilarRecommendationRec) {
+    this.tx(() => {
+      const list = this.data.similar_recommendations as SimilarRecommendationRec[]
+      const i = list.findIndex((r) => r.grade_task_id === rec.grade_task_id)
+      if (i >= 0) list[i] = { ...rec }
+      else list.push({ ...rec })
+    })
+  }
+
   /* ========================= 下一迭代：费曼追问台账 ========================= */
 
   insertProbe(rec: FeynmanProbeRec) {
@@ -1163,6 +1246,20 @@ class Repo {
     return this.data.feynman_probes.some(
       (r: FeynmanProbeRec) => r.owner_id === owner_id && r.grade_task_id === grade_task_id,
     )
+  }
+
+  /* ======================= 选择题/填空题：直接答案解析 ======================= */
+
+  insertDirectAnswer(rec: DirectAnswerRec) {
+    this.tx(() => {
+      const i = this.data.direct_answers.findIndex((r: DirectAnswerRec) => r.task_id === rec.task_id && r.sub_id === rec.sub_id)
+      if (i >= 0) this.data.direct_answers[i] = { ...rec }
+      else this.data.direct_answers.push({ ...rec })
+    })
+  }
+
+  getDirectAnswer(task_id: string, sub_id: string): DirectAnswerRec | undefined {
+    return this.data.direct_answers.find((r: DirectAnswerRec) => r.task_id === task_id && r.sub_id === sub_id)
   }
 }
 

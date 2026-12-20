@@ -9,7 +9,7 @@ import { lookupOfficialSolution, officialCacheKey, readOfficialCache } from './o
  * 识别期预取（需求①）。
  *
  * 一旦 AI 通道给出题面就同时发两路请求，不等学生确认、也不阻塞识别任务返回：
- *   1) 官方题源：青师帮/学科网检索 + AI 扒取官方解答（命中即缓存，批改时直接用）；
+ *   1) 官方题源：按优先级逐站检索权威题库 + AI 扒取官方解答（命中即缓存，批改时直接用）；
  *   2) 另一路 AI：按题面独立生成解答（官方命中时退居「互校参考」）。
  *
  * 状态是快照式的：前端可以随时读；定位/批改通过 awaitPrefetch 拿已完成的结论，
@@ -67,6 +67,8 @@ export function startPrefetch(taskId: string, stem: string, trace: CallTrace[] =
       row.snapshot.official = {
         state: hit.found ? 'found' : 'miss',
         site: hit.site_name,
+        site_name: hit.site_name,
+        priority: hit.priority ?? null,
         url: hit.url,
         ms: Date.now() - started,
         notice: hit.notice,

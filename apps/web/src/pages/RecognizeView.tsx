@@ -5,7 +5,7 @@ import { Spinner } from '../components/ui'
 const STAGES = [
   { label: 'OCR 与 AI 同时识别', at: 18, note: '两条通道并行起跑，互不等待' },
   { label: '手写识别与全量转写 · GLM-5.3-Flash', at: 45, note: '先转写学生全部书写，不预先合并步骤' },
-  { label: '官方解答检索（后台）', at: 62, note: '青师帮 / 学科网：找同题官方解答' },
+  { label: '官方解答检索（后台）', at: 62, note: '权威题库按优先级：学科网 / 菁优网 / 组卷网等' },
   { label: '按学生逻辑分步', at: 78, note: '按书写逻辑合并为若干步' },
   { label: '双通道互校', at: 86, note: '逐字符 / 逐公式 / 逐切片比对' },
   { label: '整理确认页', at: 96, note: '标注冲突与低置信' },
