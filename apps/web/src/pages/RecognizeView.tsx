@@ -77,6 +77,11 @@ export function RecognizeView({ flow }: { flow: FlowApi }) {
           <p className="recognize-status">
             {statusLine} · 已用时 {elapsed}s
           </p>
+          {uploaded && task && !succeeded && task.status === 'running' && elapsed >= 45 && (
+            <p className="hint" role="status">
+              模型仍在处理这张照片（复杂手写题通常需要 1–2 分钟），请勿关闭页面；超时会提示重试并保留照片。
+            </p>
+          )}
 
           <div
             className="bar"

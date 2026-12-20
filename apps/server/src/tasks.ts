@@ -11,6 +11,10 @@ export interface TaskCtx {
 
 function toErrorPayload(e: unknown): NonNullable<TaskState['error']> {
   if (e instanceof ApiError) return { code: e.code, message: e.message, hint: e.hint }
+  // 兜底：任何未被上游归一化的中止/超时异常，也不把英文调试串直接抛给用户
+  if (e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError')) {
+    return { code: 'TIMEOUT', message: '处理超时，请重试', hint: '任务长时间未完成，已保留照片，请点「重新识别」再试一次' }
+  }
   const msg = e instanceof Error ? e.message : String(e)
   return { code: 'INTERNAL', message: '处理失败，请重试', hint: msg.slice(0, 160) }
 }

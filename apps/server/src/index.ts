@@ -85,6 +85,13 @@ if (fs.existsSync(webDist)) {
     root: webDist,
     prefix: BP + '/',
     decorateReply: false,
+    // 入口页与 SW 脚本必须每次协商缓存，避免微信内置浏览器长期停留旧版外壳（V0.8.0 等）
+    setHeaders(res, filePath) {
+      if (/[\\/](index\.html|sw\.js)$/.test(filePath)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+        res.setHeader('Pragma', 'no-cache')
+      }
+    },
   })
   app.setNotFoundHandler((req, reply) => {
     const pathname = (req.url.split('?')[0] || '/').replace(/\/+$/, '') || '/'
@@ -104,6 +111,8 @@ if (fs.existsSync(webDist)) {
       notFound()
       return
     }
+    reply.header('Cache-Control', 'no-cache, no-store, must-revalidate')
+    reply.header('Pragma', 'no-cache')
     reply.type('text/html').send(fs.createReadStream(path.join(webDist, 'index.html')))
   })
 }

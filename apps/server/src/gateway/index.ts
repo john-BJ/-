@@ -143,7 +143,12 @@ const RETRY_BASE_MS = 600
 
 function retryable(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false
-  return e.code === 'MODEL_UPSTREAM_BUSY' || e.code === 'MODEL_UPSTREAM_ERROR' || e.code === 'MODEL_EMPTY_OUTPUT'
+  return (
+    e.code === 'MODEL_UPSTREAM_BUSY' ||
+    e.code === 'MODEL_UPSTREAM_ERROR' ||
+    e.code === 'MODEL_EMPTY_OUTPUT' ||
+    e.code === 'MODEL_NETWORK'
+  )
 }
 
 async function withRetry<T>(fn: () => Promise<T>, label: string): Promise<T> {

@@ -61,12 +61,12 @@ self.addEventListener('fetch', (e) => {
   // 接口与样本永远走网络，避免把批改结果写进离线包
   if (rel.startsWith('api/') || rel.startsWith('samples/')) return
 
-  // 导航请求：network-first，3 秒无响应回落缓存外壳
+  // 导航请求：network-first，6 秒无响应回落缓存外壳（移动网络冷启动常超 3 秒，过短会回落到旧版外壳）
   if (e.request.mode === 'navigate') {
     e.respondWith(
       (async () => {
         try {
-          const fresh = await withTimeout(fetch(e.request), 3000)
+          const fresh = await withTimeout(fetch(e.request), 6000)
           if (fresh && fresh.ok) {
             const cache = await caches.open(CACHE)
             cache.put(scopeUrl('index.html'), fresh.clone())

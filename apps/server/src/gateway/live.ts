@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import { env } from '../env'
 import { ApiError } from '../lib/errors'
+import { logger } from '../lib/logger'
 import { ERROR_LABELS, SOLUTION_STAGES } from '../types'
 import { normalizeStage, normalizeSummary } from '../modules/steps/normalize'
 import { OCR_SYSTEM_PROMPT, isDegenerateOcrText, normalizeModelText, textToOcrOutput } from '../modules/ocr-text'
@@ -17,6 +18,34 @@ import type { OcrOutput, VisionOutput } from './mock'
 
 const JSON_ONLY = '只输出一个 JSON 对象，不要输出解释、不要使用 Markdown 代码块。'
 
+/**
+ * 模型请求异常归一化：把底层 AbortError / TypeError（如 "This operation was aborted"、"fetch failed"）
+ * 转成可展示的中文 ApiError，避免任务失败时只看到「处理失败，请重试」+ 英文调试串。
+ */
+export function normalizeModelError(e: unknown, timeoutMs?: number): ApiError {
+  if (e instanceof ApiError) return e
+  const name = e instanceof Error ? e.name : ''
+  const aborted = name === 'AbortError' || name === 'TimeoutError'
+  if (aborted) {
+    const secs = timeoutMs ? Math.round(timeoutMs / 1000) : null
+    return new ApiError(
+      504,
+      'MODEL_TIMEOUT',
+      secs ? `模型响应超时（${secs} 秒）` : '模型响应超时',
+      '模型处理较慢或网络拥塞，请点「重新识别」重试；若反复超时，可换一张更清晰、题面更集中的照片',
+    )
+  }
+  const msg = e instanceof Error ? e.message : ''
+  if (/fetch failed|network|ECONN|ENOTFOUND|ETIMEDOUT|socket/i.test(msg) || e instanceof TypeError) {
+    return new ApiError(502, 'MODEL_NETWORK', '模型服务连接失败', '请检查服务器网络后重试')
+  }
+  if (e instanceof SyntaxError) {
+    return new ApiError(502, 'MODEL_BAD_RESPONSE', '模型返回内容无法解析', '上游返回了异常响应，请重试')
+  }
+  if (msg) logger.warn({ detail: msg.slice(0, 200) }, 'model call failed (unclassified)')
+  return new ApiError(502, 'MODEL_CALL_FAILED', '模型调用失败', '请稍后重试；若持续失败，请检查模型配置与服务器日志')
+}
+
 async function postChat(
   baseUrl: string,
   key: string,
@@ -26,12 +55,17 @@ async function postChat(
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    })
+    let res: Response
+    try {
+      res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      })
+    } catch (e) {
+      throw normalizeModelError(e, timeoutMs)
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => '')
       const retryable = res.status === 429 || res.status >= 500
@@ -50,12 +84,20 @@ async function postChat(
         hint ? `${hint}${text ? `（${text.slice(0, 120)}）` : ''}` : text.slice(0, 200),
       )
     }
-    const data = (await res.json()) as any
+    let data: any
+    try {
+      data = await res.json()
+    } catch (e) {
+      throw normalizeModelError(e, timeoutMs)
+    }
     const content = data?.choices?.[0]?.message?.content
     if (typeof content !== 'string' || !content.trim()) {
       throw new ApiError(502, 'MODEL_EMPTY_OUTPUT', '模型返回空内容')
     }
     return content
+  } catch (e) {
+    // 响应体读取期间被中止（AbortError 在 res.json() 抛出）
+    throw normalizeModelError(e, timeoutMs)
   } finally {
     clearTimeout(timer)
   }
@@ -776,6 +818,12 @@ export async function liveAsr(input: {
     }
     const data = (await res.json()) as any
     return { text: String(data?.text ?? '') }
+  } catch (e) {
+    const err = normalizeModelError(e, input.timeoutMs)
+    if (err.code === 'MODEL_TIMEOUT') {
+      throw new ApiError(504, 'ASR_TIMEOUT', `语音转写超时（${Math.round(input.timeoutMs / 1000)} 秒）`, '可缩短录音后重试，或直接打字提交讲解')
+    }
+    throw err
   } finally {
     clearTimeout(timer)
   }

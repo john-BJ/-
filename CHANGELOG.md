@@ -2,6 +2,31 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.1] - 2026-12-20
+
+基线 `0.9.0`（`a5e2539`）。修复模型超时/中止仅显示英文 `This operation was aborted` 与旧版外壳缓存问题；无判题口径或数据结构变更。
+
+### 修复内容
+
+- `apps/server/src/gateway/live.ts`：新增 `normalizeModelError()`，`AbortError/TimeoutError` → 504 `MODEL_TIMEOUT`（「模型响应超时（N 秒）」+ 中文重试建议），网络失败 → 502 `MODEL_NETWORK`，非 JSON 响应 → 502 `MODEL_BAD_RESPONSE`，未知异常不裸露原始英文；`postChat` 覆盖请求与响应体读取阶段的中止；`liveAsr` 超时映射为 504 `ASR_TIMEOUT`。
+- `apps/server/src/tasks.ts`：未归一化中止/超时异常兜底返回中文「处理超时，请重试」。
+- `apps/server/src/gateway/index.ts`：`MODEL_NETWORK` 纳入指数退避重试（视觉通道仍只尝试一次）。
+- `apps/web/src/lib/api.ts`：`request()` 捕获网络连接失败与非 JSON 响应，转为中文可展示错误。
+- `apps/web/src/pages/RecognizeView.tsx`：识别运行超过 45 秒时显示「仍在处理…请勿关闭页面」，说明复杂手写题可能需 1–2 分钟。
+- `apps/web/vite.config.ts` / `apps/web/index.html`：构建时用根 `package.json` 版本替换 `%APP_VERSION%`，页面标题自动显示 `错题本 · 费曼融合 V0.9.1`（此前残留 V0.4）。
+- `apps/server/src/index.ts` / `apps/web/public/sw.js` / `apps/web/src/main.tsx`：`index.html` 与 `sw.js` 响应 `Cache-Control: no-cache, no-store, must-revalidate`；SW 导航 network-first 超时 3s→6s；回到前台主动 `reg.update()` 检查新版本。
+- 新增 `tests/unit/model-errors.test.ts`（6 例）。
+
+### 验证
+
+- `pnpm run test:unit` **118/118**；server typecheck、web `tsc --noEmit`、`pnpm run build`、`check:secrets` 通过。
+- 假上游挂起实测：识别任务失败为 `code=MODEL_TIMEOUT`、`message=模型响应超时（N 秒）`，无 `aborted` 英文串；首页标题 `V0.9.1` 且首页 / `sw.js` 返回 no-cache；隔离 mock 实例 `test:ui` 桌面 + 手机全流程通过。
+
+### 使用影响
+
+- 模型超时后照片保留，可在恢复卡点「重新识别」重试，无需重拍；频繁超时可调大 `.env` 的 `VISION_TIMEOUT_SEC`（默认 90，建议可设 120）。
+- 微信内置浏览器仍显示旧页面（如 V0.8.0）时，重新进入或刷新一次获取新外壳；本版无数据迁移。
+
 ## [0.9.0] - 2026-12-20
 
 基线 `0.8.9`（`54648f5`）。本轮修复确认页步骤内容「乱码」并升级费曼讲解页（展示原题 + 拍照上传复做过程 + 文案改名）；新增字段均为可选/只增不改，旧数据可直接使用。

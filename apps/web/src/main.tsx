@@ -44,6 +44,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       .register(`${import.meta.env.BASE_URL}sw.js?v=${__BUILD_ID__}`, { scope: import.meta.env.BASE_URL })
       .then((reg) => {
         if (reg.waiting) showUpdateToast()
+        // 微信内置浏览器常从后台恢复：回到前台时主动检查一次新版本，避免长期用旧壳
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') void reg.update().catch(() => undefined)
+        })
         reg.addEventListener('updatefound', () => {
           const worker = reg.installing
           worker?.addEventListener('statechange', () => {

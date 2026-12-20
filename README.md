@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.9.0-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.9.1-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.9.0**（确认页步骤乱码修复：坏公式降级为可读文本、纯公式行不再混入 text；费曼讲解页新增原题题干与原图展示、可拍照上传复做过程，文案统一为「费曼学习·讲解」）
+**当前版本：V0.9.1**（模型超时/中止错误归一化为中文提示，识别失败不再裸露 `This operation was aborted`；页面标题版本号随 `package.json` 自动同步；入口页与 SW 脚本禁止强缓存并放宽导航回退超时，避免停留在旧版外壳；识别等待超过 45 秒给出明确进度说明）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
@@ -68,6 +68,26 @@
 | PWA | 应用外壳缓存 | Service Worker 只缓存静态外壳，`/api` 一律绕过 |
 
 **尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。
+
+## V0.9.1 本次变更
+
+基线 `0.9.0`（`a5e2539`）。针对截图反馈的三类现象做定点修复：模型超时/中止后只显示 `处理失败，请重试 / This operation was aborted`；识别等待较久缺少说明；页面标题与旧缓存停留在旧版本。不改判题口径、不新增数据字段。
+
+| 模块 | 落地 |
+|---|---|
+| 模型异常归一化 | `gateway/live.ts` 新增 `normalizeModelError()`：`AbortError/TimeoutError` → 504 `MODEL_TIMEOUT`「模型响应超时（N 秒）」+ 中文重试建议；`fetch failed`/网络异常 → 502 `MODEL_NETWORK`；非 JSON 响应 → 502 `MODEL_BAD_RESPONSE`；未知异常不暴露原始英文；ASR 超时单独返回 504 `ASR_TIMEOUT` |
+| 任务失败兜底与重试 | `tasks.ts` 对未归一化的中止/超时异常兜底为中文「处理超时，请重试」；`gateway/index.ts` 将 `MODEL_NETWORK` 纳入指数退避重试（视觉仍只试一次，避免双倍等待） |
+| 前端网络异常 | `lib/api.ts` 的 `request()` 捕获连接失败并转为「网络连接失败，请检查网络后重试」，响应非 JSON 时返回「服务返回内容异常，请稍后重试」 |
+| 等待进度提示 | `RecognizeView` 在识别运行中超过 45 秒时提示「模型仍在处理这张照片…请勿关闭页面；超时会提示重试并保留照片」 |
+| 标题版本号自动同步 | `vite.config.ts` 读取根 `package.json` 版本注入 `index.html` 的 `%APP_VERSION%`，页面标题显示 `错题本 · 费曼融合 V0.9.1`（此前停留在 V0.4） |
+| 旧版外壳缓存治理 | `server/index.ts` 对 `index.html` / `sw.js` 返回 `Cache-Control: no-cache, no-store, must-revalidate`；`sw.js` 导航 network-first 超时由 3s 放宽到 6s（移动网络冷启动过短会回退旧缓存）；`main.tsx` 在页面回到前台时主动 `reg.update()` 检查新版本 |
+
+**验证结果**：`test:unit` 118/118（新增 `tests/unit/model-errors.test.ts` 6 例）；server typecheck、web `tsc --noEmit`、`pnpm run build`、`check:secrets` 全绿；假上游挂起实测识别任务返回 `MODEL_TIMEOUT` 中文提示且不含 `aborted`；首页标题为 `V0.9.1` 且入口页 / `sw.js` 均带 no-cache；隔离 mock 实例 `test:ui` 桌面 + 手机全流程通过。
+
+**使用影响**
+- 模型处理超时时错误卡片显示「模型响应超时（N 秒）」与重试建议，已上传照片保留，点恢复卡「重新识别」即可重试，不再需要重拍。
+- 微信内置浏览器若仍看到旧版页面（如 V0.8.0 / 旧上传界面），重新进入或刷新一次即可拿到新外壳；若识别频繁接近超时，可调大 `.env` 的 `VISION_TIMEOUT_SEC`（如 120）。
+- 本地已有 `.env` 无需改动即可运行；本版无数据结构变更，旧 `db.json` 直接兼容。
 
 ## V0.9.0 本次变更
 
@@ -381,7 +401,7 @@ python -m pip install sympy antlr4-python3-runtime==4.11
 | `OCR_TIMEOUT_SEC` | `20` | 印刷体通道超时（失败即走视觉兜底，不重试） |
 | `MODEL_GLM` | `GLM-5.3-Flash` | 题目照片识别模型（印刷体 + 手写/多题，智谱）；`ZHIPU_KEY_GLM` |
 | `MODEL_DEEPSEEK` | `deepseek-ai/DeepSeek-V4.1-Flash` | 其余文本/推理场景统一模型（解题/官方抽取/分步/判分/费曼/追问/直接答案解析）；`SILICONFLOW_KEY_DEEPSEEK` |
-| `VISION_TIMEOUT_SEC` | `90` | 视觉单次超时（秒） |
+| `VISION_TIMEOUT_SEC` | `90` | 视觉单次超时（秒）；超时返回中文 `MODEL_TIMEOUT` 并保留照片可重试，可调大（如 120） |
 | `MODEL_ASR` | `XingChenAGI/XingChenASR-V3.2-Ultra` | 语音转写（ASR 例外，保留专用音频模型） |
 | `MODEL_EXAM_POLICY` | `allow` | 真题仅作来源标记，允许调用模型（V0.4.1 起） |
 | `FEYNMAN_TEMPLATE_VERSION` | `feynman-tpl-2.0.0` | 与问句一起落库 |

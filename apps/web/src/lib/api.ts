@@ -206,7 +206,12 @@ export async function request<T>(path: string, init: RequestInit = {}, retried =
   if (accessToken) headers.set('authorization', `Bearer ${accessToken}`)
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
 
-  const res = await fetch(apiPath(`/api${path}`), { ...init, headers })
+  let res: Response
+  try {
+    res = await fetch(apiPath(`/api${path}`), { ...init, headers })
+  } catch {
+    throw new ApiError(0, 'NETWORK', '网络连接失败，请检查网络后重试', '若网络已恢复，直接点原按钮重试即可')
+  }
 
   if (res.status === 401 && !retried) {
     if (await tryRefresh()) return request<T>(path, init, true)
@@ -215,7 +220,11 @@ export async function request<T>(path: string, init: RequestInit = {}, retried =
   }
   if (!res.ok) throw await parseError(res)
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  try {
+    return (await res.json()) as T
+  } catch {
+    throw new ApiError(500, 'BAD_RESPONSE', '服务返回内容异常，请稍后重试')
+  }
 }
 
 /* ------------------------------- 具体接口 ------------------------------- */
