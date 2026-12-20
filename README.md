@@ -85,9 +85,9 @@
 
 **回归结果**：server typecheck ✅ / web `tsc --noEmit` ✅ / `test:unit` 72/72 ✅ / `test:symbols` 8/8 ✅ / `test:fixes` 37/37 ✅ / `test:similar` ✅ / `test:similar-online` ✅ / `test:e2e` 8 样本 ✅ / `build` ✅ / `check:secrets` ✅。
 
-## v0.5 需求落地（本轮）
+## v0.5 需求落地（对应《修改说明书-下一迭代》v0.5，随 0.4.2 发布）
 
-对应《修改说明书-下一迭代》的 12 个条目，已全部落地并通过回归（`test:fixes` 37 条、`test:v4` UI、`test:review`、`test:full` 8 样本、`e2e-users` 隔离）。
+对应《修改说明书-下一迭代》的 12 个条目，已全部落地（随 0.4.2 发布，详见 [CHANGELOG](CHANGELOG.md#042---2026-12-12)）并通过回归（`test:fixes` 37 条、`test:v4` UI、`test:review`、`test:full` 8 样本、`e2e-users` 隔离）。
 
 | 条目 | 落地 |
 |---|---|
