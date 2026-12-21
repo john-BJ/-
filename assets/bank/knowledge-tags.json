@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "generated_at": "2026-12-20T12:50:43.579Z",
+  "generated_at": "2026-12-21T10:51:32.184Z",
   "source": "assets/bank/questions.json",
   "top_n": 140,
   "tags": [
@@ -192,20 +192,12 @@
     },
     {
       "id": "kp-019",
-      "name": "绝对值不等式",
-      "aliases": [
-        "绝对值"
-      ],
-      "topic": "bridging"
-    },
-    {
-      "id": "kp-020",
       "name": "向量的模",
       "aliases": [],
       "topic": "vector"
     },
     {
-      "id": "kp-021",
+      "id": "kp-020",
       "name": "比较大小",
       "aliases": [
         "对数式比较大小",
@@ -215,6 +207,14 @@
         "指数式比较大小"
       ],
       "topic": "exponential"
+    },
+    {
+      "id": "kp-021",
+      "name": "绝对值不等式",
+      "aliases": [
+        "绝对值"
+      ],
+      "topic": "bridging"
     },
     {
       "id": "kp-022",
@@ -1258,6 +1258,7 @@
         "集合的交并运算",
         "集合元素的确定性",
         "集合中元素的个数",
+        "连不等式",
         "列举法",
         "描述法",
         "区间",
