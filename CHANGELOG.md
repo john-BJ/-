@@ -2,6 +2,32 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.4] - 2026-12-21
+
+基线 `0.9.3`（`e47650b`）。按《公开站点走查报告与修复任务清单-20261221》修复 coze 站与 rdfz 课件暴露的判定、公式、分流、文案与导出问题；不改接口字段与数据结构，旧记录兼容。
+
+### 修复内容
+
+- **逐步判定误判（B-2 / T0）**：`modules/steps/audit.ts`、`modules/judge.ts`、`grade/service.ts` 删除「比较符序列不同 → 直接 `wrong/符号错误` 并跳过核验」的早退规则；新增 `lib/math-direction.ts` 的 `isReversedComparison()`，仅在「同一组对象、比较方向真的写反」时判符号错误（支持推导分句、左右互换、`≥` 与 `<` 等），其余交给字符串/SymPy 等价或模型按判据核验，模型不可用时返回 `partial`。`AUDIT_PROMPT` 补充漏解/推理链断裂/概念误用/审题/计算失误的口径。
+- **模型公式 `$` 定界符（B-3 / T1）**：新增 `lib/math-delims.ts` 的 `stripMathDelims()`（剥 `$…$`、`$$…$$`、`\(…\)`、`\[…\]`，保留 `\$`）；`gateway/live.ts` 解析解题/直答结果时清洗 `answer`、`nodes[].formula`、`derivation[].latex`，`steps/normalize.ts` 规范化标准解答案与节点，`gradeConfirmed` 入库前兜底清洗；前端 `lib/mixed.ts` + `components/Tex.tsx` 渲染前同样剥离，兼容旧 `$` 记录。
+- **带步骤填空题直答绕过判分（B-4 / T2）**：`modules/direct-answer.ts` 新增 `shouldDirectAnswer()`（选择/填空/判断且无手写步骤）；`routes/flow.ts` 识别分流与 `/api/solutions/confirm` 校验同步调整，带手写步骤的填空题仍走双通道互校 → 回显确认 → 逻辑分步 → 逐步判分 → 错因/费曼；`/api/direct-answers` 对带步骤题目返回 400 `NOT_DIRECT_TYPE`；前端 `isDirectQuestion()` 同步（`store/useFlow.ts`、`pages/MultiResultView.tsx`）。
+- **次生错误列表（B-11 / T3）**：`grade/service.ts` 抽出 `collectSecondaryErrors()`，只保留 `step > 首错步` 的条目、兜底不再用 `i+1` 猜步号（`stepIdx` 为空丢弃）、同一步去重（优先带标签）、按步号升序。
+- **OCR 技术告警（B-5 / T4）**：确认页不再展示「印刷体通道未返回版面坐标 / 逐块置信度为占位值」两条技术告警，改为服务端 `logger.debug` 记录。
+- **内部文案泄露（B-6 / T5）**：`locate/service.ts` 去除「接口桩 / 下一迭代 / 联调」；批改页「双路互校」仅在启用时展示；台账详情来源枚举映射为「题库命中 / 我的错题库 / 官方题库检索 / 联网检索 / 模型解答」。
+- **导出 PDF 降级（B-7 / T6）**：新增 `GET /api/pdf-capability`；批改页、台账详情、台账合订按能力显示「导出 PDF」或「导出可打印页（HTML）」，提示与文件名同步，不再暴露「本机未装 Chrome/Edge / 服务端未装渲染器」。
+- **测试**：新增 `tests/unit/step-audit-v094.test.ts`（9 例）与 `scripts/qa-v094.mjs`（26 条断言，`pnpm run test:v094`）；`RecognizeView` 贴士文案改为原图直传/带步骤仍判分口径。
+
+### 验证
+
+- `pnpm run test:unit`：121/121；`pnpm run test:symbols`：7/8 命中（通过线 ≥6）；`pnpm run check:formulas`：2627 题 / 18177 字段 0 失败；server typecheck、web `tsc --noEmit`、`pnpm run build`、`check:secrets` 通过。
+- mock 实例：`test:fixes` 42/42、`test:full` 8/8、`test:multi` 21/21、`test:pdf` 20/20、`test:ui` 桌面 + 手机通过、`test:errors` 4/4、`test:v094` 26/26。
+- live 抽检：样本 5 全对（三步成立、无错因、`confidence 0.9`）；样本 1（步1 符号错误 / 步2 成立 / 步3 跳步）；样本 2（首错步 2、条件遗漏）；样本 3（`fill_blank` + 2 步走确认，答案 `(1,3)`、首错步 1、概念误用）；样本 7（走确认，答案 `2m+n`）；样本 8（步1 成立、答案正常渲染、无 `$` / 无「公式格式有误」）。
+
+### 兼容性
+
+- 不新增/改名接口字段与数据结构；旧 `db.json` 直接兼容；旧记录中带 `$` 的公式字段由渲染层兜底清洗。
+- 带手写步骤的选择/填空题进入确认页属于预期行为变化（仅当无手写步骤时才直接出答案）。
+
 ## [0.9.3] - 2026-12-20
 
 基线 `0.9.2`（`18822b5`）。把尚未导入正式站的春季第 5–7 讲题库（64 题）经管理接口导入正式题库，并补齐新专题 `complex` 的类型、校验、界面与文档登记；同步重建知识标签词表。

@@ -1,5 +1,6 @@
 import type { ConfirmedStep, SolutionNode } from '../types'
 import { alignSteps } from '../grade/align'
+import { isReversedComparison } from '../lib/math-direction'
 import { canonMath, similarity } from '../lib/similarity'
 import { equivalent } from './equiv'
 import { call, type CallTrace } from '../gateway'
@@ -17,11 +18,6 @@ export interface NodeJudgementV4 {
 export interface JudgeResult {
   node_judgement: NodeJudgementV4[]
   overall: 'correct' | 'partial' | 'wrong'
-}
-
-function cmpSeq(v: string): string[] {
-  const t = (v || '').replace(/\\geq|≥/g, '>=').replace(/\\leq|≤/g, '<=').replace(/\\neq|≠/g, '!=')
-  return t.match(/>=|<=|!=|[<>=]/g) ?? []
 }
 
 function verdictFromScore(score: number): NodeVerdict {
@@ -58,11 +54,14 @@ export async function judgeNodes(
     const studentFormula = step.latex ?? ''
     const standardFormula = node.formula ?? ''
 
-    // 比较符方向优先严格判定，避免相似度把 > 与 < 放过
-    const so = cmpSeq(studentFormula)
-    const to = cmpSeq(standardFormula)
-    if (so.length && to.length && so.join('') !== to.join('')) {
-      out[i] = { node_id: node.node_id, verdict: 'wrong', evidence: '比较符号方向与标准解不一致', judge_mode: 'rule' }
+    // 只有「同一组对象、比较方向写反」才按规则判错；序列不同不直接给 verdict，交给等价 / 模型核验
+    if (studentFormula && standardFormula && isReversedComparison(studentFormula, standardFormula)) {
+      out[i] = {
+        node_id: node.node_id,
+        verdict: 'wrong',
+        evidence: `比较符号方向与标准解相反：标准解 ${standardFormula}，学生写法 ${studentFormula}`,
+        judge_mode: 'rule',
+      }
       continue
     }
 

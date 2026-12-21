@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import katex from 'katex'
-import { humanizeLatex, splitMixed } from '../lib/mixed'
+import { humanizeLatex, splitMixed, stripMathDelims } from '../lib/mixed'
 
 interface TexProps {
   latex: string | null | undefined
@@ -12,10 +12,12 @@ interface TexProps {
  * KaTeX 渲染兜底：坏公式降级为源码 + 标记，绝不抛到 React 树导致整页白屏。
  */
 export function Tex({ latex, display = false, className }: TexProps) {
+  // 兼容模型/旧记录里带 `$...$` 的写法：先剥定界符再交给 KaTeX
+  const cleaned = useMemo(() => stripMathDelims(latex ?? ''), [latex])
   const result = useMemo(() => {
-    if (!latex || !latex.trim()) return { ok: false, empty: true, html: '' }
+    if (!cleaned.trim()) return { ok: false, empty: true, html: '' }
     try {
-      const html = katex.renderToString(latex, {
+      const html = katex.renderToString(cleaned, {
         displayMode: display,
         throwOnError: true,
         strict: 'ignore' as unknown as boolean,
@@ -26,15 +28,15 @@ export function Tex({ latex, display = false, className }: TexProps) {
     } catch {
       return { ok: false, empty: false, html: '' }
     }
-  }, [latex, display])
+  }, [cleaned, display])
 
   if (result.empty) return null
 
   if (!result.ok) {
-    const readable = humanizeLatex(latex ?? '')
+    const readable = humanizeLatex(cleaned)
     return (
       <span className="tex-fallback" title="LaTeX 无法解析，已降级为可读文本">
-        <span className="fallback-readable">{readable || latex}</span>
+        <span className="fallback-readable">{readable || cleaned}</span>
         <span className="tag" style={{ color: 'var(--err)' }}>
           公式格式有误
         </span>

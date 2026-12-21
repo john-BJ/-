@@ -1,4 +1,5 @@
 import { SOLUTION_STAGES, type SolutionNode, type SolutionStage, type StandardSolution } from '../../types'
+import { stripMathDelims } from '../../lib/math-delims'
 
 /**
  * 三种答案来源（题库 / 官方抓取 / 模型自解）的统一节点适配器。
@@ -126,7 +127,7 @@ export function normalizeNodes(input: SolutionNode[] | null | undefined, opts: N
       ...n,
       node_id: `n${newPos + 1}`,
       goal: typeof n.goal === 'string' ? n.goal : String(n.goal ?? ''),
-      formula: typeof n.formula === 'string' ? n.formula : String(n.formula ?? ''),
+      formula: stripMathDelims(typeof n.formula === 'string' ? n.formula : String(n.formula ?? '')),
       depends_on: depNums.map((k) => `n${k}`),
       common_errors: Array.isArray(n.common_errors) ? n.common_errors : [],
       stage: normalizeStage(n.stage),
@@ -156,7 +157,7 @@ export function normalizeStandardSolution(
   return {
     solution: {
       method: std.method,
-      answer: std.answer,
+      answer: stripMathDelims(std.answer),
       nodes: res.nodes,
       total_steps: res.total_steps,
     },

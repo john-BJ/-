@@ -279,3 +279,35 @@ export function humanizeLatex(input: string): string {
     .replace(/\s*；\s*/g, '；')
     .trim()
 }
+
+/**
+ * 公式定界符清洗（V0.9.4）：显式使用 `$...$` / `$$...$$` / `\(...\)` / `\[...\]` 包裹的公式
+ * 在进 KaTeX 前剥掉定界符、保留本体；`\$` 转义美元符不动。兼容已入库的旧记录。
+ */
+export function stripMathDelims(input: string | null | undefined): string {
+  let s = String(input ?? '').trim()
+  if (!s) return ''
+  for (let i = 0; i < 3; i++) {
+    const prev = s
+    if (s.length >= 4 && s.startsWith('$$') && s.endsWith('$$')) s = s.slice(2, -2).trim()
+    else if (s.length >= 2 && s.startsWith('\\(') && s.endsWith('\\)')) s = s.slice(2, -2).trim()
+    else if (s.length >= 2 && s.startsWith('\\[') && s.endsWith('\\]')) s = s.slice(2, -2).trim()
+    else if (s.length >= 2 && s.startsWith('$') && s.endsWith('$') && s.indexOf('$', 1) === s.length - 1) {
+      s = s.slice(1, -1).trim()
+    }
+    if (s === prev) break
+  }
+  if (s.includes('$')) {
+    s = s
+      .replace(/(?<!\\)\$\$([^$]+?)(?<!\\)\$\$/g, '$1')
+      .replace(/(?<!\\)\$([^$\n]+?)(?<!\\)\$/g, '$1')
+      .trim()
+  }
+  if (s.includes('\\(') || s.includes('\\[')) {
+    s = s
+      .replace(/\\\(([\s\S]+?)\\\)/g, '$1')
+      .replace(/\\\[([\s\S]+?)\\\]/g, '$1')
+      .trim()
+  }
+  return s
+}

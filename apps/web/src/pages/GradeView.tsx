@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FlowApi } from '../store/useFlow'
 import { api } from '../lib/api'
 import { Tex } from '../components/Tex'
@@ -26,12 +26,26 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
   const [noteError, setNoteError] = useState<string | null>(null)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfNotice, setPdfNotice] = useState<string | null>(null)
+  // 导出能力：有 PDF 渲染器 →「导出 PDF」，否则 →「导出可打印页（HTML）」，按钮/提示/文件类型保持一致
+  const [pdfFormat, setPdfFormat] = useState<'pdf' | 'html' | null>(null)
+  const pdfLabel = pdfFormat === 'html' ? '导出可打印页（HTML）' : '导出 PDF'
   // T3/T4：类似题推荐（按知识标签检索 + 高置信不足时联网补充）
   const [similarBusy, setSimilarBusy] = useState(false)
   const [similar, setSimilar] = useState<SimilarResult | null>(null)
   const [similarError, setSimilarError] = useState<string | null>(null)
   const similarEnabled = state.meta?.features?.similar_questions !== false
   const kpList = grade.knowledge_points?.length ? grade.knowledge_points : locate?.knowledge_points ?? []
+
+  useEffect(() => {
+    let alive = true
+    api
+      .pdfCapability()
+      .then((r) => alive && setPdfFormat(r.format))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   async function loadSimilar(force = false) {
     setSimilarBusy(true)
@@ -53,7 +67,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
       const outcome = await exportSinglePdf(grade.task_id)
       setPdfNotice(
         outcome.degraded
-          ? '已生成可打印页面（服务端未装渲染器），可用浏览器打印成 PDF。'
+          ? '已生成可打印页（HTML），可在浏览器中打开并打印或另存为 PDF。'
           : 'PDF 已生成，下载已开始。',
       )
     } catch (e) {
@@ -126,7 +140,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
           onClick={() => void exportPdf()}
         >
           {pdfBusy ? <Spinner /> : null}
-          {pdfBusy ? '生成中…' : '导出本页 PDF'}
+          {pdfBusy ? '生成中…' : pdfLabel}
         </button>
       </div>
       {pdfNotice && <Banner tone="info">{pdfNotice}</Banner>}
@@ -232,8 +246,12 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
                   <dd>{locate.hit ? `自建题库 · ${locate.question_id}` : '模型独立解答（未与原题互校）'}</dd>
                   <dt>检索得分</dt>
                   <dd className="mono">{locate.meta.score.toFixed(3)}</dd>
-                  <dt>双路互校</dt>
-                  <dd className="hint">{locate.meta.dual_retrieval.reason}</dd>
+                  {locate.meta.dual_retrieval.enabled && (
+                    <>
+                      <dt>双路互校</dt>
+                      <dd className="hint">{locate.meta.dual_retrieval.reason}</dd>
+                    </>
+                  )}
                   {locate.source.license_note && (
                     <>
                       <dt>题源说明</dt>
@@ -395,7 +413,7 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
                 disabled={pdfBusy}
               >
                 {pdfBusy ? <Spinner /> : <DownloadIcon size={15} />}
-                {pdfBusy ? '生成中…' : '导出 PDF'}
+                {pdfBusy ? '生成中…' : pdfLabel}
               </button>
               <button
                 className="btn"

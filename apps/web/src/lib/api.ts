@@ -474,6 +474,7 @@ export const api = {
 
   /* ------------------------------- PDF 归档 ------------------------------- */
 
+  pdfCapability: () => request<{ format: 'pdf' | 'html' }>('/pdf-capability'),
   pdfSingle: (gradeTaskId: string) =>
     request<PdfRecordView>('/pdf/single', { method: 'POST', body: JSON.stringify({ grade_task_id: gradeTaskId }) }),
 

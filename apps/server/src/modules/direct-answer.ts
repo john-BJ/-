@@ -35,6 +35,14 @@ export function isDirectQuestionType(t: string | null | undefined): boolean {
   return DIRECT_TYPES.includes(t as QuestionType)
 }
 
+/**
+ * 是否走「直接出答案与解析」：题面是选择/填空/判断，**且没有手写步骤**。
+ * 带手写步骤的填空题/选择题仍要进入确认 → 逐步判分 → 错因诊断链路（V0.9.4）。
+ */
+export function shouldDirectAnswer(q: Pick<SubQuestion, 'question_type' | 'steps'>): boolean {
+  return isDirectQuestionType(q.question_type) && !(Array.isArray(q.steps) && q.steps.length > 0)
+}
+
 /** 对外响应白名单：只挑允许字段，绝不透传 nodes/skeleton/derivation/steps */
 export function toPublicDirectAnswer(rec: DirectAnswerRec): DirectAnswerResult {
   return {
@@ -139,6 +147,9 @@ export async function resolveDirectAnswer(input: {
   if (!sub) throw new ApiError(404, 'NOT_FOUND', '子题不存在')
   if (!isDirectQuestionType(sub.question_type)) {
     throw new ApiError(400, 'NOT_DIRECT_TYPE', '该题不是选择题/填空题，请走步骤确认与批改', '无需直接答案解析')
+  }
+  if (Array.isArray(sub.steps) && sub.steps.length > 0) {
+    throw new ApiError(400, 'NOT_DIRECT_TYPE', '该题包含手写步骤，请走步骤确认与逐步批改', '不再直接出答案')
   }
 
   const cached = repo.getDirectAnswer(input.taskId, input.subId)

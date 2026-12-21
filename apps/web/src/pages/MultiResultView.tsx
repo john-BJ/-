@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FlowApi } from '../store/useFlow'
-import { isDirectType } from '../store/useFlow'
+import { isDirectQuestion } from '../store/useFlow'
 import { MathText, RichText, Tex } from '../components/Tex'
 import { Badge, Banner, PanelHead, Spinner } from '../components/ui'
 import type { DirectAnswerResult, QuestionType, SubQuestion } from '../lib/types'
@@ -23,7 +23,8 @@ function sourceText(d: DirectAnswerResult): string {
 }
 
 function QuestionCard({ flow, q }: { flow: FlowApi; q: SubQuestion }) {
-  const direct = isDirectType(q.question_type)
+  // 带手写步骤的填空题/选择题不走直答：仍需确认 → 逐步判分 → 错因诊断
+  const direct = isDirectQuestion(q)
   const entry = flow.state.directAnswers[q.sub_id]
   const done = flow.state.doneSubIds.includes(q.sub_id)
   // 工程字段（步骤切片、来源明细等）一律收进「详情」层，默认不展示
@@ -172,7 +173,7 @@ export function MultiResultView({ flow }: { flow: FlowApi }) {
     const run = async () => {
       for (const q of qs) {
         if (cancelled) break
-        if (!isDirectType(q.question_type)) continue
+        if (!isDirectQuestion(q)) continue
         const key = `${taskId}:${q.sub_id}`
         if (requested.current.has(key)) continue
         requested.current.add(key)
@@ -186,7 +187,7 @@ export function MultiResultView({ flow }: { flow: FlowApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId, qs.length])
 
-  const directCount = qs.filter((q) => isDirectType(q.question_type)).length
+  const directCount = qs.filter((q) => isDirectQuestion(q)).length
   const solutionCount = qs.length - directCount
 
   return (
@@ -194,7 +195,7 @@ export function MultiResultView({ flow }: { flow: FlowApi }) {
       <PanelHead
         eyebrow="多题结果"
         title={`识别到 ${qs.length} 道题`}
-        sub="选择题/填空题直接给出答案与解析（不展示解题过程）；解答题逐题确认后批改"
+        sub="无手写步骤的选择题/填空题直接给出答案与解析；有手写步骤或解答题逐题确认后批改"
       />
       <Banner tone="info">
         共 {qs.length} 道：直接出答案解析 {directCount} 道，需步骤确认 {solutionCount} 道。

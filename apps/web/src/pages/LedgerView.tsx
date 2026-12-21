@@ -35,6 +35,18 @@ export function LedgerView({
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfNotice, setPdfNotice] = useState<string | null>(null)
   const [pdfError, setPdfError] = useState<string | null>(null)
+  const [pdfFormat, setPdfFormat] = useState<'pdf' | 'html' | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    api
+      .pdfCapability()
+      .then((r) => alive && setPdfFormat(r.format))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -86,7 +98,7 @@ export function LedgerView({
         : await exportFilteredPdf({ labels, days: 0, limit: PAGE_SIZE })
       setPdfNotice(
         outcome.degraded
-          ? '已生成可打印页面（本机未装 Chrome/Edge，服务端降级为 HTML），可用浏览器打印成 PDF。'
+          ? '已生成可打印页（HTML），可在浏览器中打开并打印或另存为 PDF。'
           : `已生成合订 PDF（${outcome.record.scope_count} 题${
               outcome.record.pages ? ` · ${outcome.record.pages} 页` : ''
             }），下载已开始。`,
@@ -156,7 +168,7 @@ export function LedgerView({
 
       <div className="row" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
         <span className="hint">
-          {selected.length ? `已选 ${selected.length} 题` : '勾选题目可合订成一份 PDF'}
+          {selected.length ? `已选 ${selected.length} 题` : `勾选题目可合订成一份${pdfFormat === 'html' ? '可打印页' : ' PDF'}`}
         </span>
         {selected.length > 0 && (
           <button className="btn btn-sm" onClick={() => setSelected([])}>
@@ -165,7 +177,15 @@ export function LedgerView({
         )}
         <button className="btn btn-sm btn-primary" style={{ marginLeft: 'auto' }} onClick={() => void exportBooks()} disabled={pdfBusy}>
           {pdfBusy ? <Spinner /> : null}
-          {pdfBusy ? '生成中…' : selected.length ? `合订 PDF（${selected.length} 题）` : '按筛选导出 PDF'}
+          {pdfBusy
+            ? '生成中…'
+            : selected.length
+              ? pdfFormat === 'html'
+                ? `合订可打印页（HTML）（${selected.length} 题）`
+                : `合订 PDF（${selected.length} 题）`
+              : pdfFormat === 'html'
+                ? '按筛选导出可打印页（HTML）'
+                : '按筛选导出 PDF'}
         </button>
       </div>
       {pdfNotice && <Banner tone="info">{pdfNotice}</Banner>}

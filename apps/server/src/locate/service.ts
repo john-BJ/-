@@ -46,7 +46,8 @@ export async function locateQuestion(
 
   const dual = {
     enabled: false,
-    reason: '双路检索互校（题库指纹 + 向量召回）仍为接口桩，下一迭代联调',
+    // 面向用户只说明现状，不暴露「接口桩/下一迭代/联调」等开发语言（前端未启用时也不展示该行）
+    reason: '双路互校暂未开放，当前以题库指纹与文本相似度检索为准',
     candidates: ranked.slice(0, 3).map((r) => ({
       source: 'self_built_bank',
       question_id: r.q.question_id,

@@ -50,6 +50,14 @@ export function isDirectType(t: string | null | undefined): boolean {
   return t === 'single_choice' || t === 'multi_choice' || t === 'fill_blank' || t === 'true_false'
 }
 
+/**
+ * 是否「直接出答案与解析」（V0.9.4）：题面是选择/填空/判断，且没有手写步骤。
+ * 带手写步骤的填空题/选择题要走确认 → 逐步判分 → 错因诊断。
+ */
+export function isDirectQuestion(q: { question_type?: string | null; steps?: unknown[] | null }): boolean {
+  return isDirectType(q.question_type) && !(Array.isArray(q.steps) && q.steps.length > 0)
+}
+
 /** 把某个子题（或旧单题）的识别结果映射为确认页可编辑步骤 */
 function buildEditableSteps(rec: RecognizeResult, q: SubQuestion): EditableStep[] {
   const stepsSrc = q.steps ?? []
@@ -340,8 +348,8 @@ export function useFlow() {
             ]
         const first = qs[0]
         const firstStem = ocrStem || first.stem_text || ''
-        if (qs.length > 1 || isDirectType(first.question_type)) {
-          // 多题，或单题选择题/填空题：进入多题结果页（直接出答案+解析 / 逐题确认）
+        if (qs.length > 1 || isDirectQuestion(first)) {
+          // 多题，或单题「无手写步骤的选择题/填空题」：进入多题结果页（直接出答案+解析 / 逐题确认）
           patch({
             phase: 'multi',
             recognition: rec,

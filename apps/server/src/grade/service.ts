@@ -10,19 +10,12 @@ import type {
 } from '../types'
 import type { CallTrace } from '../gateway'
 import { alignSteps } from './align'
+import { stripMathDelims } from '../lib/math-delims'
+import { isReversedComparison } from '../lib/math-direction'
 import { judgeNodes, type NodeJudgementV4 } from '../modules/judge'
 import { auditStudentSteps } from '../modules/steps/audit'
 
 const PASS_SCORE = 0.62
-
-/** 归一化比较符，用于严格判定方向；不与相似度阈值混用 */
-function opSeq(v: string): string[] {
-  const t = (v || '')
-    .replace(/\\geq|≥/g, '>=')
-    .replace(/\\leq|≤/g, '<=')
-    .replace(/\\neq|≠/g, '!=')
-  return t.match(/>=|<=|!=|[<>=]/g) ?? []
-}
 
 /** 把表达式投影成“变量之间的关系”：b>a>1>c 对 {a,b,c} 得到 [b>a, a>c]（中间量按同向传递消去） */
 function varRelations(expr: string, vars: string[]): string[] {
@@ -49,6 +42,48 @@ function varRelations(expr: string, vars: string[]): string[] {
     out.push(same ? `${terms[i]}${seg[0]}${terms[j]}` : `${terms[i]}?${terms[j]}`)
   }
   return out
+}
+
+export interface SecondaryJudge {
+  stepIdx: number | null
+  verdict: string
+  common_errors?: ErrorLabel[]
+}
+
+/**
+ * 次生错误归一化（V0.9.4）：
+ * - 只保留首错步之后（step > atStep）的步；
+ * - 兜底分支不猜测步号：stepIdx 为 null 的条目直接丢弃；
+ * - 同一步（多个节点对齐到同一步、或不同标签）只保留一条，优先保留带标签的；
+ * - 最终按步号升序返回。
+ */
+export function collectSecondaryErrors(
+  atStep: number,
+  auditItems: Pick<StepAuditItem, 'step' | 'verdict' | 'label'>[],
+  judgements: SecondaryJudge[],
+  firstBad: number,
+): SecondaryError[] {
+  type Draft = { step: number; label: ErrorLabel; labelled: boolean }
+  const drafts: Draft[] = []
+  const laterWrong = auditItems.filter((i) => i.step > atStep && i.verdict === 'wrong')
+  if (laterWrong.length) {
+    for (const i of laterWrong) {
+      drafts.push({ step: i.step, label: (i.label ?? '跳步') as ErrorLabel, labelled: Boolean(i.label) })
+    }
+  } else {
+    judgements.forEach((j, i) => {
+      if (firstBad >= 0 && i > firstBad && j.stepIdx != null && j.stepIdx > atStep && j.verdict !== 'correct') {
+        const label = (j.common_errors?.[0] ?? '跳步') as ErrorLabel
+        drafts.push({ step: j.stepIdx, label, labelled: Boolean(j.common_errors?.[0]) })
+      }
+    })
+  }
+  const byStep = new Map<number, Draft>()
+  for (const d of drafts) {
+    const cur = byStep.get(d.step)
+    if (!cur || (!cur.labelled && d.labelled)) byStep.set(d.step, d)
+  }
+  return [...byStep.values()].sort((a, b) => a.step - b.step).map((d) => ({ step: d.step, label: d.label }))
 }
 
 export interface OracleLike {
@@ -109,7 +144,10 @@ const VERDICT_TEXT: Record<string, string> = {
  * - 证据不足时降低 confidence 并在 basis 里写明依据。
  */
 export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
-  const { confirmed, nodes, answer, method } = input
+  const { confirmed, method } = input
+  // V0.9.4：模型可能把公式写成 `$c<a<b$`；统一剥掉定界符再入库与渲染（兼容旧调用方）
+  const answer = stripMathDelims(input.answer)
+  const nodes = input.nodes.map((n) => ({ ...n, formula: stripMathDelims(n.formula ?? '') }))
   const steps = confirmed.steps.filter((s) => s.included)
   // 骨架与 nodes 一一对应（序号 1…N，N === total_steps），展示层按 depends_on 拓扑序渲染
   const skeleton = nodes.map((n, i) => ({
@@ -232,10 +270,16 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
     }
     const s = steps[si]
     const score = al.nodeScore[i]
-    const so = opSeq(s.latex ?? s.text ?? '')
-    const to = opSeq(node.formula ?? '')
-    if (so.length && to.length && so.join('') !== to.join('')) {
-      return { node, verdict: 'wrong', stepIdx: s.idx, evidence: '比较符号方向与标准解不一致', score: 0.2, byOracle: false }
+    const sLatex = s.latex ?? s.text ?? ''
+    if (isReversedComparison(sLatex, node.formula ?? '')) {
+      return {
+        node,
+        verdict: 'wrong',
+        stepIdx: s.idx,
+        evidence: `比较符号方向与标准解相反（标准解 ${node.formula}，学生写法 ${sLatex}）`,
+        score: 0.2,
+        byOracle: false,
+      }
     }
     return {
       node,
@@ -312,10 +356,9 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
       ],
     }
   } else {
-    const bad = firstBad >= 0 ? judgements[firstBad] : judgements[judgements.length - 1]
-    const badNode = bad.node
+    const badJudge = firstBad >= 0 ? judgements[firstBad] : judgements[judgements.length - 1]
 
-    let atStep = auditFirst ?? bad.stepIdx
+    let atStep = auditFirst ?? badJudge.stepIdx
     if (atStep == null) {
       const prev = judgements
         .slice(0, firstBad >= 0 ? firstBad : judgements.length)
@@ -325,6 +368,13 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
     }
 
     const auditItem = audit.items.find((i) => i.step === atStep) ?? null
+    // 步骤级判定已给出对应节点时，用该节点说明「应该怎么做」，不要错配到没对齐上的节点
+    const auditedBad =
+      auditFirst != null && auditItem?.node_id
+        ? judgements.find((j) => j.node.node_id === auditItem.node_id)
+        : undefined
+    const bad = auditedBad ?? badJudge
+    const badNode = bad.node
     const studentStep = steps.find((s) => s.idx === atStep) ?? null
     // 主标签由「判定来源」推导，而不是盲取节点的第一个可能错因：
     // 步骤级判定给了标签就用它；否则按比较符方向 / 公式不等价 / 节点标注依次回退。
@@ -358,16 +408,15 @@ export async function gradeConfirmed(input: GradeInput): Promise<GradeResult> {
       ],
     }
 
-    const laterWrong = audit.items.filter((i) => i.step !== atStep && i.step > atStep && i.verdict === 'wrong')
-    if (laterWrong.length) {
-      laterWrong.forEach((i) => secondary_errors.push({ step: i.step, label: (i.label ?? '跳步') as ErrorLabel }))
-    } else {
-      judgements.forEach((j, i) => {
-        if (i > firstBad && firstBad >= 0 && j.verdict !== 'correct') {
-          secondary_errors.push({ step: j.stepIdx ?? i + 1, label: (j.node.common_errors[0] ?? '跳步') as ErrorLabel })
-        }
-      })
-    }
+    // V0.9.4：次生错误统一去重、按步号升序、剔除首错步及其之前；兜底分支不再用 i+1 猜步号
+    secondary_errors.push(
+      ...collectSecondaryErrors(
+        atStep,
+        audit.items,
+        judgements.map((j) => ({ stepIdx: j.stepIdx, verdict: j.verdict, common_errors: j.node.common_errors })),
+        firstBad,
+      ),
+    )
   }
 
   const overall: GradeResult['overall'] = allCorrect

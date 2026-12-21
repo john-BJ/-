@@ -11,6 +11,21 @@ const STATE_TEXT: Record<string, { label: string; tone: 'ok' | 'warn' | 'neutral
   pending: { label: '未判定', tone: 'neutral' },
 }
 
+/** 来源枚举 → 用户能懂的说明（不暴露 model_solution 等内部字段值） */
+const SOURCE_LABEL: Record<string, string> = {
+  bank: '题库命中',
+  user_upload: '我的错题库',
+  official_web: '官方题库检索',
+  web: '联网检索',
+  model_solution: '模型解答',
+}
+
+function sourceText(source: any): string {
+  if (typeof source === 'string') return SOURCE_LABEL[source] ?? source
+  const label = SOURCE_LABEL[source?.type] ?? '模型解答'
+  return source?.url ? `${label} · ${source.url}` : label
+}
+
 /** 台账详情：题干、知识点、首错步、骨架、复习与费曼历史、下次到期（BUG-13） */
 export function LedgerDetailView({
   gradeTaskId,
@@ -33,6 +48,19 @@ export function LedgerDetailView({
   const [pdfBusy, setPdfBusy] = useState(false)
   const [pdfNotice, setPdfNotice] = useState<string | null>(null)
   const [pdfError, setPdfError] = useState<string | null>(null)
+  const [pdfFormat, setPdfFormat] = useState<'pdf' | 'html' | null>(null)
+  const pdfLabel = pdfFormat === 'html' ? '导出可打印页（HTML）' : '导出 PDF'
+
+  useEffect(() => {
+    let alive = true
+    api
+      .pdfCapability()
+      .then((r) => alive && setPdfFormat(r.format))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -79,7 +107,7 @@ export function LedgerDetailView({
       const outcome = await exportSinglePdf(gradeTaskId)
       setPdfNotice(
         outcome.degraded
-          ? '已生成可打印页面（本机未装 Chrome/Edge，服务端降级为 HTML），可直接用浏览器打印成 PDF。'
+          ? '已生成可打印页（HTML），可在浏览器中打开并打印或另存为 PDF。'
           : `已生成 PDF${outcome.record.pages ? ` · ${outcome.record.pages} 页` : ''}，下载已开始。`,
       )
     } catch (e) {
@@ -130,10 +158,7 @@ export function LedgerDetailView({
         )}
         {loc?.source && (
           <div className="hint" style={{ marginTop: 6 }}>
-            来源：
-            {typeof loc.source === 'string'
-              ? loc.source
-              : [loc.source.type, loc.source.url].filter(Boolean).join(' · ')}
+            来源：{sourceText(loc.source)}
           </div>
         )}
       </section>
@@ -220,7 +245,7 @@ export function LedgerDetailView({
         </button>
         <button className="btn" onClick={() => void exportPdf()} disabled={pdfBusy}>
           {pdfBusy ? <Spinner /> : null}
-          {pdfBusy ? '生成中…' : '导出 PDF'}
+          {pdfBusy ? '生成中…' : pdfLabel}
         </button>
       </div>
       {pdfNotice && <Banner tone="info">{pdfNotice}</Banner>}

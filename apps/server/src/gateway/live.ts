@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import { env } from '../env'
 import { ApiError } from '../lib/errors'
+import { stripMathDelims } from '../lib/math-delims'
 import { logger } from '../lib/logger'
 import { ERROR_LABELS, SOLUTION_STAGES } from '../types'
 import { normalizeStage, normalizeSummary } from '../modules/steps/normalize'
@@ -454,7 +455,7 @@ export function parseReasonOutput(content: string): ReasonOutput {
     const out: SolutionNode = {
       node_id: String(n?.node_id ?? `n${i + 1}`),
       goal: String(n?.goal ?? ''),
-      formula: String(n?.formula ?? ''),
+      formula: stripMathDelims(String(n?.formula ?? '')),
       depends_on: Array.isArray(n?.depends_on) ? n.depends_on.map(String) : [],
       common_errors: Array.isArray(n?.common_errors)
         ? n.common_errors.filter((x: string) => (ERROR_LABELS as string[]).includes(x)).slice(0, 2)
@@ -486,13 +487,13 @@ export function parseReasonOutput(content: string): ReasonOutput {
     solution: {
       method: String(raw?.method ?? '模型独立解答'),
       nodes,
-      answer: String(raw?.answer ?? ''),
+      answer: stripMathDelims(String(raw?.answer ?? '')),
       total_steps: totalSteps,
     },
     derivation: Array.isArray(raw?.derivation)
       ? raw.derivation.map((d: any) => ({
           text: String(d?.text ?? ''),
-          latex: typeof d?.latex === 'string' ? d.latex : null,
+          latex: typeof d?.latex === 'string' ? stripMathDelims(d.latex) || null : null,
         }))
       : [],
     knowledge_points: Array.isArray(raw?.knowledge_points)
@@ -713,7 +714,7 @@ export async function liveDirectAnswer(input: {
     input.timeoutMs,
   )
   const raw = parseJsonObject(content)
-  const answer = String(raw?.answer ?? '').trim()
+  const answer = stripMathDelims(String(raw?.answer ?? ''))
   const analysis = String(raw?.analysis ?? '').trim()
   if (!answer && !analysis) throw new ApiError(502, 'MODEL_BAD_OUTPUT', '直接答案解析输出为空')
   return {

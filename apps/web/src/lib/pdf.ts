@@ -7,7 +7,7 @@ import { api, type PdfRecordView } from './api'
 
 export interface PdfOutcome {
   record: PdfRecordView
-  /** true 表示服务端没装渲染器，给的是可打印 HTML */
+  /** true 表示本次产出为可打印 HTML（无 PDF 渲染器或渲染降级） */
   degraded: boolean
   filename: string
 }

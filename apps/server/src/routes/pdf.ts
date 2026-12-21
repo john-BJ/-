@@ -5,7 +5,7 @@ import { requireUser } from '../auth'
 import { env, getPdfDir } from '../env'
 import { ApiError, err } from '../lib/errors'
 import { repo } from '../store/db'
-import { generatePdf } from '../modules/pdf/render'
+import { detectBrowserPath, generatePdf } from '../modules/pdf/render'
 
 /** 每人每小时生成次数：防止反复点按钮把内存与浏览器进程打满 */
 const quota = new Map<string, { hourStart: number; count: number }>()
@@ -56,6 +56,13 @@ function view(record: {
 }
 
 export default async function pdfRoutes(app: FastifyInstance) {
+  /** 导出能力：有可用浏览器时出真 PDF，否则出可打印 HTML；前端据此统一按钮文案与产物类型 */
+  app.get('/api/pdf-capability', async (req) => {
+    requireUser(req)
+    const canRenderPdf = env.pdfRenderer !== 'html' && Boolean(detectBrowserPath())
+    return { format: canRenderPdf ? 'pdf' : 'html' }
+  })
+
   /** 单题导出：最常用的入口，同步生成（1–2 秒） */
   app.post('/api/pdf/single', async (req) => {
     const user = requireUser(req)

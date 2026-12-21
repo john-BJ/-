@@ -1,6 +1,7 @@
 import { effectiveMode, env } from '../../env'
 import { call, type CallTrace } from '../../gateway'
 import { alignSteps } from '../../grade/align'
+import { isReversedComparison } from '../../lib/math-direction'
 import { canonMath, similarity } from '../../lib/similarity'
 import { equivalent } from '../equiv'
 import { ERROR_LABELS, type ConfirmedStep, type ErrorLabel, type SolutionNode, type StepAuditItem } from '../../types'
@@ -28,11 +29,6 @@ export interface StepAuditResult {
   confidence: number
 }
 
-function cmpSeq(v: string): string[] {
-  const t = (v || '').replace(/\\geq|≥/g, '>=').replace(/\\leq|≤/g, '<=').replace(/\\neq|≠/g, '!=')
-  return t.match(/>=|<=|!=|[<>=]/g) ?? []
-}
-
 function labelFromReason(reason: string): ErrorLabel | null {
   if (reason.includes('比较符号方向') || reason.includes('符号')) return '符号错误'
   if (reason.includes('不等价') || reason.includes('公式')) return '公式误用'
@@ -48,7 +44,14 @@ const AUDIT_PROMPT =
   '"reason":"一句话说明依据（引用算式）","label":"概念误用|条件遗漏|公式误用|符号错误|跳步|计算失误|审题偏差|null",' +
   '"logic_ok":true}]}。' +
   'verdict 口径：数学上成立且可由前一步推出=correct；写法含糊但方向对=partial；算错/符号反/推不出来=wrong。' +
-  'label 只能取上述七类之一或 null。evidence 不足时 verdict 用 partial 并写明缺什么，禁止编造判词。'
+  'label 只能取上述七类之一或 null。evidence 不足时 verdict 用 partial 并写明缺什么，禁止编造判词。' +
+  '注意：与标准解写法不同但数学上成立/等价（不同变形路径、链式比较）应判 correct；' +
+  '仅当本步自身把同一组对象的比较方向真的写反时才用「符号错误」；' +
+  '漏解、漏写条件、跳步导致本步不完整或推不出来应判 wrong，label 用「跳步」或「条件遗漏」；' +
+  '因前一步已错导致后续结论不成立（推理链断裂）判 wrong，label 用「跳步」而不是「符号错误」；' +
+  '概念/定义理解错误（如把「恒过定点」当成令 x=0、忽略底数范围）用「概念误用」；' +
+  '看错题设或求错对象用「审题偏差」；纯代入/算术错误用「计算失误」；' +
+  '只有写法含糊但方向正确且没有实质遗漏时才用 partial。'
 
 export async function auditStudentSteps(input: {
   steps: ConfirmedStep[]
@@ -81,10 +84,17 @@ export async function auditStudentSteps(input: {
     const student = step.latex ?? step.text ?? ''
 
     if (node?.formula) {
-      const so = cmpSeq(student)
-      const to = cmpSeq(node.formula)
-      if (so.length && to.length && so.join('') !== to.join('')) {
-        items.push({ step: step.idx, verdict: 'wrong', reason: '本步比较符号方向与标准解不一致', label: '符号错误', node_id: node.node_id, mode: 'rule' })
+      // 只有「同一组对象、比较方向写反」才能由规则直接判符号错误；
+      // 比较符序列不同（等式链 / 链式不等式 / 中间量）绝不直接判错，交给等价或模型核验。
+      if (student && isReversedComparison(student, node.formula)) {
+        items.push({
+          step: step.idx,
+          verdict: 'wrong',
+          reason: `本步比较符号方向与标准解相反（标准解：${node.formula}）`,
+          label: '符号错误',
+          node_id: node.node_id,
+          mode: 'rule',
+        })
         continue
       }
       if (student) {
@@ -199,10 +209,15 @@ export async function ruleAuditStep(step: ConfirmedStep, node: SolutionNode | nu
   if (!node) {
     return { step: step.idx, verdict: 'partial', reason: '无对应标准解节点', label: null, node_id: null, mode: 'compare' }
   }
-  const so = cmpSeq(student)
-  const to = cmpSeq(node.formula ?? '')
-  if (so.length && to.length && so.join('') !== to.join('')) {
-    return { step: step.idx, verdict: 'wrong', reason: '比较符号方向与标准解不一致', label: '符号错误', node_id: node.node_id, mode: 'rule' }
+  if (isReversedComparison(student, node.formula ?? '')) {
+    return {
+      step: step.idx,
+      verdict: 'wrong',
+      reason: `比较符号方向与标准解相反（标准解：${node.formula}）`,
+      label: '符号错误',
+      node_id: node.node_id,
+      mode: 'rule',
+    }
   }
   const eq = await equivalent(student, node.formula ?? '')
   if (eq.ok && eq.equivalent) {

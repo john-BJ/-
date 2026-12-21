@@ -23,7 +23,7 @@ import { ensureProbes } from '../modules/feynman/probe'
 import { prepareProbePool } from '../modules/feynman/pool'
 import { getTagging, startTagging } from '../modules/knowledge/prefetch'
 import { normalizeKnowledgeTags } from '../modules/knowledge/tagging'
-import { resolveDirectAnswer } from '../modules/direct-answer'
+import { isDirectQuestionType, resolveDirectAnswer, shouldDirectAnswer } from '../modules/direct-answer'
 import { SAMPLE_ORACLE } from '../bank/samples'
 import { awaitPrefetch, getPrefetch, startPrefetch } from '../modules/answer-prefetch'
 import { refineSegmentsWithAI } from '../modules/steps/segment'
@@ -40,6 +40,12 @@ import { overlapRatio } from '../lib/similarity'
 import { ERROR_LABELS } from '../types'
 import { normalizeStandardSolution } from '../modules/steps/normalize'
 import { normalizeWrongSteps } from '../modules/wrong-steps'
+
+/** 是否允许走「确认 → 逐步批改」：解答题/未知题型，或带手写步骤的选择/填空题 */
+function canStepConfirm(q: SubQuestion): boolean {
+  if (!isDirectQuestionType(q.question_type)) return true
+  return Array.isArray(q.steps) && q.steps.length > 0
+}
 
 /** 三种答案来源统一走 normalizeNodes 适配器；修正告警记入 meta.warnings */
 function withNormalizedSolution(res: LocateResult): LocateResult {
@@ -286,14 +292,12 @@ export default async function flowRoutes(app: FastifyInstance) {
               removed_marks: vision.removed_marks,
             },
           ]
-      const isDirectType = (t: string) =>
-        t === 'single_choice' || t === 'multi_choice' || t === 'fill_blank' || t === 'true_false'
-
       const questions: SubQuestion[] = []
       ctx.setStage('按题分步与双通道互校', 78)
       for (const q of rawQuestions) {
-        const direct = isDirectType(q.question_type)
         const qSteps = q.steps ?? []
+        // 只有「选择题/填空题 且 无手写步骤」才直接出答案；带手写步骤仍走确认 → 逐步判分
+        const direct = shouldDirectAnswer(q)
         if (direct) {
           // 选择题/填空题：直接输出答案 + 解析，不做逻辑分步与双通道互校
           questions.push({ ...q, steps: qSteps, removed_marks: q.removed_marks ?? [], logical_steps: [], diff: [] })
@@ -335,14 +339,26 @@ export default async function flowRoutes(app: FastifyInstance) {
 
       const visionAvg = avgConf(allSteps.map((s) => s.conf))
       const warnings: string[] = []
-      if (multi) warnings.push(`识别到 ${questions.length} 道题，已自动切分；选择题/填空题将直接给出答案与解析`)
+      if (multi) {
+        const directCount = questions.filter((q) => shouldDirectAnswer(q)).length
+        warnings.push(
+          directCount > 0
+            ? `识别到 ${questions.length} 道题，已自动切分；其中 ${directCount} 道无手写步骤的选择题/填空题将直接给出答案与解析`
+            : `识别到 ${questions.length} 道题，已自动切分；各题均有手写步骤，将逐题确认后批改`,
+        )
+      }
       if (ocr.fallback && ocr.fallback !== 'unavailable' && ocr.fallback !== 'blank') {
         warnings.push('印刷体通道未成功，已用视觉模型兜底（单通道降级），题干与公式请重点核对')
       }
       if (ocr.fallback === 'unavailable') warnings.push('印刷体通道不可用，本次没有识别题干：请对照原图人工补录，或稍后重试')
       if (ocr.fallback === 'blank') warnings.push('图片近乎空白，未做印刷体识别：请重新拍摄，让题目占满画面')
-      if (ocr.layout_source === 'none') warnings.push('印刷体通道未返回版面坐标，双通道互校已降级为仅手写通道')
-      if (ocr.conf_source === 'none') warnings.push('印刷体通道未返回逐块置信度，印刷体置信度仅为占位值，不代表真实置信度')
+      // OCR 上游（纯文本模型）不返回 bbox 与逐块置信度：只记服务端开发日志，不向学生展示技术告警
+      if (ocr.layout_source === 'none') {
+        logger.debug({ task: ctx.task_id }, 'ocr layout unavailable: dual-channel cross-check runs on handwriting/text only')
+      }
+      if (ocr.conf_source === 'none') {
+        logger.debug({ task: ctx.task_id }, 'ocr confidence unavailable: placeholder confidence is not used for grading')
+      }
       if (!img.sample_id && trace[0]?.model.startsWith('mock')) {
         warnings.push('该图片未绑定演示样本，当前演示模式下无法产生识别结果')
       }
@@ -461,14 +477,14 @@ export default async function flowRoutes(app: FastifyInstance) {
     if (subIdRaw) {
       sub = recQuestions.find((q) => q.sub_id === subIdRaw) ?? null
       if (!sub) throw err.notFound('子题')
-      if (sub.question_type !== 'solution' && sub.question_type !== 'unknown') {
+      if (!canStepConfirm(sub)) {
         throw new ApiError(400, 'NOT_SOLUTION_TYPE', '该题为选择题/填空题，直接查看答案解析即可', '无需步骤确认')
       }
     } else if (recQuestions.length > 1) {
       throw err.badRequest('多题识别结果必须指定 sub_id', 'SUB_ID_REQUIRED')
     } else if (recQuestions.length === 1) {
       sub = recQuestions[0]
-      if (sub.question_type !== 'solution' && sub.question_type !== 'unknown') {
+      if (!canStepConfirm(sub)) {
         throw new ApiError(400, 'NOT_SOLUTION_TYPE', '该题为选择题/填空题，直接查看答案解析即可', '无需步骤确认')
       }
     }
