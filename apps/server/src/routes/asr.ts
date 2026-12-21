@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { requireUser } from '../auth'
+import { requireOwner } from '../owner'
 import { modelQuota } from '../lib/rate-limit'
 import { err } from '../lib/errors'
 import { call } from '../gateway'
@@ -11,8 +11,8 @@ import { logger } from '../lib/logger'
  */
 export default async function asrRoutes(app: FastifyInstance) {
   app.post('/api/asr', async (req) => {
-    const user = requireUser(req)
-    modelQuota.hit(user.user_id)
+    const user = requireOwner(req)
+    modelQuota.hit(user.account_id)
     const file = await req.file({ limits: { fileSize: 10 * 1024 * 1024 } })
     if (!file) throw err.badRequest('缺少音频文件', 'NO_FILE')
     const buf = await file.toBuffer()

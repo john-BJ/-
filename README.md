@@ -2,11 +2,11 @@
 
 > 拍一张错题照片，走完「识别 → 确认 → 定位 → 诊断 → 复习 → 重讲」的完整闭环。
 
-[![version](https://img.shields.io/badge/version-0.9.4-8a4b2a)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.9.5-8a4b2a)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-3c6e9f)](package.json)
 
-**当前版本：V0.9.4**（公开站点走查修复：逐步判分不再把比较符序列不同直接判错，全对样本不再误报；模型公式 `$…$` 与 `\(…\)` 定界符统一清洗；带手写步骤的填空题改走确认与逐步判分；次生错误去重排序并排除首错步；OCR 技术告警不再展示给用户；导出按钮/提示/文件类型按渲染能力保持一致；用户界面清理「接口桩 / model_solution」等内部文案）
+**当前版本：V0.9.5**（新增「双路检索互校」与「家长/学生多学习档案」：题库指纹 + 题干向量两路互校、未一致时人工确认候选；账号下最多 5 个学习档案强隔离，导出/PDF/配额/前端切换器全链路适配）
 
 面向高中理科错题的 Web 应用。核心不是"给答案"，而是把一道错题拆成可追溯的步骤，定位**第一处偏离标准解的步骤**，再通过间隔复习与费曼式重讲验证是否真的掌握。
 
@@ -50,7 +50,7 @@
 | 设备适配 | 一套代码三档布局 | 断点 768/1024 + pointer + 触控点；手机底部四项标签栏（批改台/台账/今日复习/知识脉络）、底部操作条、44px 触控目标；统一 `theme.css` 组件皮肤与动效 |
 | ② 识别 | 双通道并行 + 多题切分 | 照片识别统一用智谱 GLM-5.3-Flash（印刷体 + 手写/多题）；上传与识别合并为统一进度页（上传阶段 + 六阶段清单、百分比、用时、轮播贴士、可取消，上传/识别失败保留照片与已上传结果一键重试）；自动切分多题并判定题型；无手写步骤的选择题/填空题直接给出答案与解析（不展示解题过程），带手写步骤的填空题仍走确认 + 逐步判分；解答题走步骤确认 |
 | ②b 确认 | 强制回显确认（V0.9.0 乱码修复） | 服务端三重校验（`CONFIRM_REQUIRED` / `CONFLICT_UNRESOLVED` / `STALE_CONFIRM`）；默认层只显示人话步骤「第 i 步：…」+ 公式渲染，涂改以删除线小字呈现；「▾ 详情」逐条展开可编辑明细（文字、LaTeX 实时预览、冲突裁定）；顶部「N 处待裁定 · 去裁定」提醒条，点原图框或去裁定才滚动定位（进页不自动滚动）；坏公式降级为可读文本（`≥`/`²`/`√` 等）+ 红字「公式格式有误」，不裸露 LaTeX 源码、不白屏 |
-| ③ 定位 | 题库检索 + 权威题库优先 + 未命中自解 | 题干指纹精确命中优先；未命中按优先级逐站检索 10 个权威题库（学科网/菁优网/组卷网等，命中即停）；全部未命中才走通用检索与独立解题 agent；全程标注来源，不伪造 URL |
+| ③ 定位 | 双路检索互校 + 权威题库优先 + 未命中自解 | 题干指纹/题池精确命中优先（不调用嵌入）；非精确时题库指纹（F 路）+ 题干向量（V 路）两路互校：一致且过阈值自动复用题库解，不一致/仅一路过阈值进入「定位候选确认」由学生从 Top3 中选原题或按模型解批改；未命中按优先级逐站检索 10 个权威题库（命中即停）；全部未命中才走通用检索与独立解题 agent；向量不可用时显式降级单路；全程标注来源，不伪造 URL |
 | ④ 批改 | 答案 / 方法 / 3–7 步骨架 / 首错步 / 主标签（V0.7.0 分组展示 + 错步标记） | 骨架顶部固定「共 N 步 · 方法」，按 `stage`（审题/转化/求解/检验）分组，每步「序号 + 白话摘要 + LaTeX」；支持「对照核对」左右并排学生步骤与 AI 步骤；点击步骤卡片空白处或「标记」→「这步我错了」→ 红底白字 + 「错」徽标，标记持久化并同步台账详情/复做，不参与判分；完整推导默认收起 |
 | ⑤ 复习 | 艾宾浩斯 1/2/4/7/15/30 | 做错重置；复做复用「识别→确认」链路；节点级 `rule / verify / compare` 三档判题；复做/复习时继续显示上一轮被标错步作为对照提示 |
 | ⑥ 费曼 | 固定 2 轮：同学提问 → 同点重讲（V0.9.0 费曼学习·讲解） | 页首展示原题题干与原图，可拍照上传自己的复做过程（仅存档对照，不参与评分）；模板只填槽、术语闸门、四维评分；仅第 2 轮 `effective_verdict` 回写掌握态；存在 `wrong_steps` 时，被标步骤作为追问靶点直击错误点与关键思路 |
@@ -58,16 +58,41 @@
 | 费曼探针池（V0.6.7） | 题目级追问预生成 | 识别期预生成不依赖具体错因的追问；首次批改的定向追问不足 3 条时自动从池补足；对话取题顺序 = 定向追问 → 探针池 → 模板 |
 | 类似题推荐（V0.6.7） | 按知识标签检索 | 标签交集 0.55 + 专题 0.15 + 难度 0.10 + 题干相似度 0.20 打分；题库高置信不足 3 条时调 DeepSeek-V4.1-Flash 联网补充，逐条标注来源与置信度（最高只到「中」） |
 | 题库（v0.4.2） | 数据文件 + 导入/回滚 | `BANK_FILE` 存放，预检/提交/回滚全程可审计；管理接口 `/api/admin/bank/*` 用 `ADMIN_TOKEN` 鉴权；当前 **2627 题**（数学 1001 · 16 专题，物理 1626 · 89 专题），题库页按学科切换 |
+| 双路检索互校（V0.9.5） | 题库指纹 + 向量召回 | 向量索引 `DATA_DIR/index/dual-retrieval.json`（后台预热、摘要变化重建、公共题池异步补嵌入、只读目录降级不崩溃）；`needs_review` 候选卡片人工裁定 `POST /api/locate/choice`；配置与阈值见 [docs/dual-retrieval.md](docs/dual-retrieval.md) |
+| 学习档案（V0.9.5） | 家长/学生多档案 | 默认档案 `owner_id = profile_id = account_id` 零迁移；可新建（最多 5 个未归档）/改名/归档/恢复；`X-Profile-Id` 请求头区分档案，跨档案/跨账号统一 404；图片、确认、批改、台账、复习、费曼、PDF、导出全部按档案隔离；配额按账号累计，公共题池仍全站共享去标识化 |
 | 复制错题（A2） | 同题新作答 | 题干带出、只补步骤、沿用标准解；不新增台账卡片与复习计划 |
-| 数据导出（F2） | 带走自己的记录 | `GET /api/export`，只导本人数据，图片给短时签名地址 |
+| 数据导出（F2） | 带走自己的记录 | `GET /api/export` 只导当前档案（带 `profile`）；`?all=1` 导出账号全部档案（含已归档）；图片给短时签名地址，不含追问原文与密钥 |
 | 用户协议（A3） | 版本化条款 | 正文在 `docs/legal/terms-v1.md`；登录/注册需勾选，版本升级后重新确认 |
 | ⑦ PDF 归档 | 单题导出 / 勾选合订 | 服务端渲染 A4 归档：封面 + 错因统计 + 逐题（原图、步骤、首错步、骨架、推导、讲解结论、复习记录）；公式转 MathML，不依赖 KaTeX 字体；同内容按 `content_hash` 复用，不重复渲染；`GET /api/pdf-capability` 返回当前环境能力，无渲染器时按钮/提示/下载文件统一为「可打印页（HTML）」|
 | ⑮ 台账 | 三态 + 七类错因筛选 | 已掌握 / 待加强 / 未判定；支持复习、检验、详情联动 |
 | 语音 | 录音转写 | `MediaRecorder` ≤60s → ASR → 回填可编辑文本 |
-| 账号 | 账户名注册登录（6–15 位） | 注册需两次输入密码并自动检测账户名占用；登录仅账户名 + 密码（不再使用邮箱）；scrypt 加盐、JWT + refresh；所有查询按 `owner_id` 隔离 |
+| 账号 | 账户名注册登录（6–15 位） | 注册需两次输入密码并自动检测账户名占用；登录仅账户名 + 密码（不再使用邮箱）；scrypt 加盐、JWT + refresh；账号层与学习档案层分离，业务数据按档案 `owner_id` 强隔离 |
 | PWA | 应用外壳缓存 | Service Worker 只缓存静态外壳，`/api` 一律绕过 |
 
-**尚未实现**：⑭ 整卷批量导入、双路检索互校、家长/学生多档案、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。
+**尚未实现**：⑭ 整卷批量导入、F1 跨端同步（协议依赖 `questions` 表与可吊销 refresh，见「已知限制」）。
+
+## V0.9.5 本次变更
+
+基线 `0.9.4`（`83107fc`）。新增《「双路检索互校」与「家长/学生多档案」实施说明书》两项能力（T0/T1），保留 V0.9.4 走查修复与 V0.7.0 已同步行为不动。
+
+| 模块 | 落地 |
+|---|---|
+| 双路检索配置与嵌入 | `env.ts` + `.env.example` 新增 `DUAL_RETRIEVAL / EMBEDDING_* / VECTOR_* / DUAL_INDEX_FILE`（均有默认值）；新增 `gateway/embed.ts`（OpenAI 兼容 `/embeddings`，批 ≤64、超时、重试 ≤2、日志脱敏）；**不加 `Role/ALL_ROLES`，不参与 `live_ready`** |
+| 双路判定与索引 | 新增 `locate/dual.ts`（候选合并稳定排序、F_PASS/V_PASS、判定矩阵）与 `locate/dual-index.ts`（Float32 base64 索引、摘要对账、后台预热/重建、公共题池异步补嵌入、单飞锁 + 30s 冷却、写盘失败只降级）；`locate/service.ts` 接入双路；精确命中不调用嵌入；`needs_review` 候选 Top3 供人工裁定 |
+| 人工裁定与前端 | 新增 `POST /api/locate/choice`、`components/LocateChoiceCard.tsx`、`useFlow` 增加 `locating` 阶段与候选选择/跳过；`GradeView` 溯源区展示定位方式、双路徽标/中文原因/两路分数/决策标签与降级说明；`/api/meta` 增加 `features.dual_retrieval` 与 `dual_status`；`/api/ledger/:id` 返回 `locate.meta`；旧定位快照回退旧 reason 或「历史记录未保存双路明细」 |
+| 多档案存储与鉴权 | `store/db.ts` 新增 `LearnerProfileRec` + `profiles` 表（`empty()` 写入）及 ensure/list/create/update 方法；新增 `profiles.ts`（1–20 字、同账号未归档不重名、上限 5、归档可恢复、默认不可归档）与 `owner.ts`（`requireAccount` / `requireOwner`，读 `X-Profile-Id`，无 header 默认档案，跨账号/已归档统一 404） |
+| 路由迁移与配额 | `flow/pdf/records/feynman/review/ledger/similar/asr` 迁移 `requireOwner`；`routes/profiles.ts` 注册；`/api/auth/login`、`/api/auth/me` 追加 `profiles / default_profile_id`；模型配额与 PDF 配额按 `account_id` 累计；公共题池 `user_questions.owner_id` 写账号 id 且不按档案过滤；`/api/export` 默认当前档案带 `profile`，`?all=1` 导出全部档案；PDF 封面/内容指纹使用档案名 |
+| 多档案前端 | `api.ts` 注入 `X-Profile-Id`（request / 上传 XHR / PDF 下载）并提供 `profiles*`、`locateChoice`、`exportAll`；`App.tsx` 登录/恢复后先确定 `activeProfileId` 再渲染业务页（`key={activeProfileId}` 强制重挂载）；新增 `ProfileSwitcher` / `ProfileManager`；上传/识别/确认/定位候选/批改期间禁止切换并提示；`useFlow` 异步流程带世代守卫、重置释放对象 URL；`SettingsPanel` 区分账号与当前学习档案并支持「导出当前档案 / 全部档案」；`CORS` 允许 `X-Profile-Id` |
+| 文档与测试 | 新增 `docs/dual-retrieval.md`、`tests/unit/dual-retrieval.test.ts`（12 例）、`scripts/qa-dual-retrieval.ts`（`test:dual` 35 项）、`scripts/qa-profiles.ts`（`test:profiles` 56 项）；`docs/identity-provider.md` 增「账号层与档案层」；`scripts/fake-upstream.ts` 增加 `/v1/embeddings`、`/_stats`、`/_embed_plan` |
+
+**验证结果**
+- `pnpm run test:unit`：**133/133**（新增 dual-retrieval 12 例）；`pnpm run test:dual`：**35/35**；`pnpm run test:profiles`：**56/56**；server typecheck、web `tsc --noEmit`、`pnpm run build`、`check:secrets` 全部通过。
+- 既有回归：`test:fixes` 42/42、`test:full` 8/8、`test:multi` 21/21、`test:pdf` 20/20、`test:errors` 4/4、`test:locate / review / templates / symbols(8/8) / similar / similar-online / wrong-steps(32/32) / v094(26/26) / e2e` 全部通过；`test:ui` 桌面 + 手机通过（含新增顶栏档案切换器无横向溢出/无 console 报错）。
+
+**使用影响**
+- 旧 `db.json` 与旧定位快照无需迁移：旧账号首次访问自动生成默认档案（`owner_id = account_id`）；旧客户端不带 `X-Profile-Id` 行为与旧版一致。
+- 向量通道未配置/演示模式/关闭时自动降级为原文本相似度单路（`degraded_single`），不伪造向量分；rdfz 托管环境默认关闭向量路。
+- 带手写步骤判定、七类错因、强制确认、艾宾浩斯调度、题库只读、公共题池去标识化共享等红线行为保持不变。
 
 ## V0.9.4 本次变更
 
@@ -582,8 +607,8 @@ CI（GitHub Actions）在每次 push / PR 时执行 `pnpm install --frozen-lockf
 
 1. **OCR 精度**：DeepSeek-OCR 对上下标与 `lg/log` 易误读，且不返回 bbox；双通道互校会降级为"仅手写"。必须保留人工确认。详见 [OCR 替换验证](docs/ocr-replacement-verification.md)。
 2. **题库规模**：正式题库 2627 题（讲义例题整理，`assets/bank/questions.json`：数学 1001 题 · 16 专题 · 57 处题图，截至春季第 7 讲，含复数 31 题；物理 1626 题 · 89 专题 · 1240 处题图，覆盖高一至高二），经管理接口导入；另有 8 道内置演示题 `M-DEMO-001～008` 专门用于跑通闭环。
-3. **单档案**：暂不支持家长/学生多档案切换。
-4. **未实现**：⑭ 整卷批量导入、双路检索互校、F1 跨端同步。
+3. **学习档案上限与隔离**：同一账号最多 5 个未归档档案（可归档后恢复）；默认档案不可归档；不同档案的错题、复习、费曼、PDF 与图片互相隔离；公共题池仍全站共享去标识化；配额（模型/PDF）按账号累计，不因切换档案重置。
+4. **未实现**：⑭ 整卷批量导入、F1 跨端同步。
 4b. **PDF 依赖本机浏览器**：`PDF_RENDERER=chrome` 时需要 Chrome/Edge；找不到时降级为可打印 HTML（`status=html_only`），界面会明示。归档不含追问原文与模型密钥；同一份内容按 `content_hash` 复用，数据变了才会重新渲染。
 5. **F1 未落地的原因**：同步协议需要 `questions.row_version/updated_at` 作为下行变更源，而题库文件只有 `updated_at`、没有 `row_version`；设备远程登出需要可吊销的 refresh，当前是无状态 JWT。两者都会改动认证与题库模型，超出本轮「不改主逻辑」的边界。
 6. **连拍只取一张**：F3 的页内取景可连拍并选一张继续，多页批量提交要等 ⑭ 落地；未选中的帧只留在内存，不落库。

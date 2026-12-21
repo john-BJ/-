@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
-import { requireUser } from '../auth'
+import { requireOwner } from '../owner'
 import { env, getPdfDir } from '../env'
 import { ApiError, err } from '../lib/errors'
 import { repo } from '../store/db'
@@ -58,15 +58,15 @@ function view(record: {
 export default async function pdfRoutes(app: FastifyInstance) {
   /** 导出能力：有可用浏览器时出真 PDF，否则出可打印 HTML；前端据此统一按钮文案与产物类型 */
   app.get('/api/pdf-capability', async (req) => {
-    requireUser(req)
+    requireOwner(req)
     const canRenderPdf = env.pdfRenderer !== 'html' && Boolean(detectBrowserPath())
     return { format: canRenderPdf ? 'pdf' : 'html' }
   })
 
   /** 单题导出：最常用的入口，同步生成（1–2 秒） */
   app.post('/api/pdf/single', async (req) => {
-    const user = requireUser(req)
-    hitQuota(user.user_id)
+    const user = requireOwner(req)
+    hitQuota(user.account_id)
     const { grade_task_id } = (req.body ?? {}) as { grade_task_id?: string }
     if (!grade_task_id) throw err.badRequest('缺少 grade_task_id', 'MISSING_PARAM')
     const grading = repo.getGrading(String(grade_task_id))
@@ -83,8 +83,8 @@ export default async function pdfRoutes(app: FastifyInstance) {
 
   /** 合订：勾选若干题，或按当前筛选条件取前 N 题 */
   app.post('/api/pdf/bundle', async (req) => {
-    const user = requireUser(req)
-    hitQuota(user.user_id)
+    const user = requireOwner(req)
+    hitQuota(user.account_id)
     const body = (req.body ?? {}) as {
       grade_task_ids?: string[]
       labels?: string[]
@@ -125,7 +125,7 @@ export default async function pdfRoutes(app: FastifyInstance) {
 
   /** 下载：按当前宿主/令牌身份重新鉴权，不认 URL 里的任何凭证 */
   app.get('/api/pdf/:pdf_id', async (req, reply) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { pdf_id } = req.params as { pdf_id: string }
     const record = repo.getPdf(pdf_id, user.user_id)
     if (!record || record.status === 'deleted') throw err.notFound('归档文件')
@@ -141,7 +141,7 @@ export default async function pdfRoutes(app: FastifyInstance) {
 
   /** 状态查询：前端轮询用；生成是同步的，这里主要服务「重试」与降级说明 */
   app.get('/api/pdf/:pdf_id/meta', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { pdf_id } = req.params as { pdf_id: string }
     const record = repo.getPdf(pdf_id, user.user_id)
     if (!record || record.status === 'deleted') throw err.notFound('归档文件')
@@ -150,12 +150,12 @@ export default async function pdfRoutes(app: FastifyInstance) {
 
   /** 失败重试：把同一条记录重置为渲染中，重新走一次管线 */
   app.post('/api/pdf/:pdf_id/retry', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { pdf_id } = req.params as { pdf_id: string }
     const record = repo.getPdf(pdf_id, user.user_id)
     if (!record || record.status === 'deleted') throw err.notFound('归档文件')
     if (record.status === 'ok') return view(record)
-    hitQuota(user.user_id)
+    hitQuota(user.account_id)
     const regenerated = await generatePdf({
       ownerId: user.user_id,
       ownerName: user.display_name ?? '同学',
@@ -167,7 +167,7 @@ export default async function pdfRoutes(app: FastifyInstance) {
 
   /** 软删除：只改状态，文件留给运维按保留策略清理 */
   app.delete('/api/pdf/:pdf_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { pdf_id } = req.params as { pdf_id: string }
     const record = repo.getPdf(pdf_id, user.user_id)
     if (!record) throw err.notFound('归档文件')

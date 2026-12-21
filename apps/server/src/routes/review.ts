@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { requireUser } from '../auth'
+import { requireOwner } from '../owner'
 import { repo } from '../store/db'
 import { ApiError, err } from '../lib/errors'
 import { judgeNodes } from '../modules/judge'
@@ -12,7 +12,7 @@ const INTERVALS = [1, 2, 4, 7, 15, 30]
 /** V4 §7.1：艾宾浩斯 1/2/4/7/15/30，做错重置回起点 */
 export default async function reviewRoutes(app: FastifyInstance) {
   app.get('/api/review/today', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const now = nowIso()
     const q = (req.query ?? {}) as { limit?: string; offset?: string }
     const limit = Math.min(50, Math.max(1, Number(q.limit ?? 20) || 20))
@@ -43,7 +43,7 @@ export default async function reviewRoutes(app: FastifyInstance) {
 
   /** 复做提交：只接受学生确认后的 ConfirmedSolution（与主链路同一硬约束） */
   app.post('/api/review/:grade_task_id/submit', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { grade_task_id } = req.params as { grade_task_id: string }
     const { confirm_id } = (req.body ?? {}) as { confirm_id?: string }
     if (!confirm_id) throw err.confirmRequired()
@@ -127,7 +127,7 @@ export default async function reviewRoutes(app: FastifyInstance) {
   })
 
   app.get('/api/review/:grade_task_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { grade_task_id } = req.params as { grade_task_id: string }
     const g = repo.getGrading(grade_task_id)
     if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')

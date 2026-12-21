@@ -28,6 +28,20 @@ export interface UserRec {
   /** 已同意的用户协议版本与时间（登录/注册时勾选） */
   consent_terms_version?: string | null
   consented_at?: string | null
+  /** 默认学习档案 id（旧账号惰性补建；默认档案的 profile_id = owner_id = user_id） */
+  default_profile_id?: string
+}
+
+/** 学习档案（账号下隔离错题/复习/费曼/PDF/图片的独立数据域） */
+export interface LearnerProfileRec {
+  profile_id: string
+  account_id: string
+  owner_id: string
+  name: string
+  is_default: boolean
+  created_at: string
+  updated_at: string
+  archived_at: string | null
 }
 
 export interface ImageRec {
@@ -424,6 +438,7 @@ class Repo {
     return {
       version: 1,
       users: [],
+      profiles: [],
       images: [],
       tasks: [],
       recognitions: [],
@@ -757,6 +772,86 @@ class Repo {
 
   findUserByEmailInsensitive(email: string): UserRec | undefined {
     return this.findUserByEmail(email)
+  }
+
+  /* ------------------------------ 学习档案 ------------------------------ */
+
+  /** 惰性确保默认档案：owner_id = profile_id = account_id（旧数据零迁移） */
+  ensureDefaultProfile(account: { user_id: string; username?: string; display_name?: string }): LearnerProfileRec {
+    const existing = this.findDefaultProfile(account.user_id)
+    if (existing) return existing
+    const now = nowIso()
+    const name = (String(account.display_name ?? '').trim() || String(account.username ?? '').trim() || '我的学习档案').slice(0, 20)
+    const rec: LearnerProfileRec = {
+      profile_id: account.user_id,
+      account_id: account.user_id,
+      owner_id: account.user_id,
+      name,
+      is_default: true,
+      created_at: now,
+      updated_at: now,
+      archived_at: null,
+    }
+    this.tx(() => {
+      this.data.profiles.push(rec)
+      const u = this.findUserById(account.user_id)
+      if (u) u.default_profile_id = rec.profile_id
+    })
+    return rec
+  }
+
+  findDefaultProfile(account_id: string): LearnerProfileRec | undefined {
+    const list: LearnerProfileRec[] = Array.isArray(this.data.profiles) ? this.data.profiles : []
+    const found =
+      list.find((p) => p.account_id === account_id && p.is_default && !p.archived_at) ??
+      list.find((p) => p.account_id === account_id && p.profile_id === account_id && !p.archived_at)
+    return found
+  }
+
+  getProfile(profile_id: string): LearnerProfileRec | undefined {
+    const list: LearnerProfileRec[] = Array.isArray(this.data.profiles) ? this.data.profiles : []
+    return list.find((p) => p.profile_id === profile_id)
+  }
+
+  listProfiles(account_id: string, includeArchived = false): LearnerProfileRec[] {
+    const list: LearnerProfileRec[] = Array.isArray(this.data.profiles) ? this.data.profiles : []
+    return list
+      .filter((p) => p.account_id === account_id && (includeArchived || !p.archived_at))
+      .sort((a, b) => {
+        if (a.is_default !== b.is_default) return a.is_default ? -1 : 1
+        if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1
+        return a.profile_id < b.profile_id ? -1 : a.profile_id > b.profile_id ? 1 : 0
+      })
+  }
+
+  countActiveProfiles(account_id: string): number {
+    return this.listProfiles(account_id, false).length
+  }
+
+  insertProfile(rec: LearnerProfileRec) {
+    this.tx(() => {
+      this.data.profiles.push({ ...rec })
+    })
+  }
+
+  updateProfile(
+    profile_id: string,
+    patch: Partial<Pick<LearnerProfileRec, 'name' | 'archived_at' | 'updated_at' | 'is_default'>>,
+  ): LearnerProfileRec | undefined {
+    const cur = this.getProfile(profile_id)
+    if (!cur) return undefined
+    this.tx(() => {
+      Object.assign(cur, patch)
+    })
+    return cur
+  }
+
+  setDefaultProfileId(account_id: string, profile_id: string) {
+    const u = this.findUserById(account_id)
+    if (!u) return
+    this.tx(() => {
+      u.default_profile_id = profile_id
+    })
   }
 
   /** 旧邮箱账号迁出账户名 */

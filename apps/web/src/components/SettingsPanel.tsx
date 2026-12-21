@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type ModelsHealth, type PublicUser } from '../lib/api'
+import { api, type ModelsHealth, type Profile, type PublicUser } from '../lib/api'
 import { Modal } from './Modal'
 import { Badge, Banner, Spinner } from './ui'
 
@@ -15,11 +15,13 @@ export function SettingsPanel({
   open,
   onClose,
   user,
+  activeProfile,
   onLogout,
 }: {
   open: boolean
   onClose: () => void
   user: PublicUser
+  activeProfile?: Profile | null
   onLogout: () => void
 }) {
   const [health, setHealth] = useState<ModelsHealth | null>(null)
@@ -28,16 +30,16 @@ export function SettingsPanel({
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
 
-  async function exportMine() {
+  async function exportData(all: boolean) {
     setExporting(true)
     setExportError(null)
     try {
-      const data = await api.exportData()
+      const data = all ? await api.exportAll() : await api.exportData()
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `cuoti-export-${new Date().toISOString().slice(0, 10)}.json`
+      a.download = `cuoti-export-${all ? 'all-' : ''}${new Date().toISOString().slice(0, 10)}.json`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
@@ -72,7 +74,24 @@ export function SettingsPanel({
                 {user.username}
               </div>
             </div>
-            <Badge tone="neutral">数据已隔离</Badge>
+            <Badge tone="neutral">账号</Badge>
+          </div>
+        </section>
+
+        <section>
+          <div className="field-label">当前学习档案</div>
+          <div className="account-card">
+            <div className="avatar">{(activeProfile?.name ?? '档').slice(0, 1)}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600 }}>{activeProfile?.name ?? '默认学习档案'}</div>
+              <div className="hint mono" style={{ overflowWrap: 'anywhere' }}>
+                {activeProfile?.profile_id ?? '—'}
+              </div>
+            </div>
+            {activeProfile?.is_default ? <Badge tone="neutral">默认档案</Badge> : <Badge tone="info">独立档案</Badge>}
+          </div>
+          <div className="hint" style={{ marginTop: 6 }}>
+            不同档案的错题、复习、费曼、PDF 与图片互相隔离；切换档案不会删除数据。账号层与档案层分离，配额按账号累计。
           </div>
         </section>
 
@@ -132,11 +151,16 @@ export function SettingsPanel({
 
         <section>
           <div className="field-label">数据</div>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="hint">导出本人错题、复习与讲解记录（JSON），不含追问原文与密钥。</span>
-            <button className="btn btn-sm" onClick={() => void exportMine()} disabled={exporting}>
+          <div className="hint">
+            导出错题、复习与讲解记录（JSON），不含追问原文与密钥。可只导出当前学习档案，或导出账号下全部档案。
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            <button className="btn btn-sm btn-primary" onClick={() => void exportData(false)} disabled={exporting}>
               {exporting ? <Spinner /> : null}
-              {exporting ? '打包中…' : '导出我的数据'}
+              {exporting ? '打包中…' : '导出当前档案'}
+            </button>
+            <button className="btn btn-sm" onClick={() => void exportData(true)} disabled={exporting}>
+              导出全部档案
             </button>
           </div>
           {exportError && <Banner tone="err">{exportError}</Banner>}
@@ -145,8 +169,8 @@ export function SettingsPanel({
         <section>
           <div className="field-label">本轮范围</div>
           <div className="hint" style={{ lineHeight: 1.8 }}>
-            已实现：① 拍照上传 → ② 双通道识别 → ②b 回显确认（题干可修正）→ ③ 题库优先定位 →
-            ④ 首次批改 → ⑤ 艾宾浩斯复习 → ⑥ 讲解检验 → 补做（复制错题）→ ⑦ PDF 归档。
+            已实现：① 拍照上传 → ② 双通道识别 → ②b 回显确认（题干可修正）→ ③ 双路检索互校与定位（未一致时可人工确认原题）→
+            ④ 首次批改 → ⑤ 艾宾浩斯复习 → ⑥ 讲解检验 → 补做（复制错题）→ ⑦ PDF 归档；支持家长/学生多学习档案。
             <br />
             ⑦ PDF 归档已开放：批改页/台账详情可单题导出，台账可勾选多题合订。同类题推荐已开放：批改页点「推荐同类题」（按知识标签检索题库，高置信不足时联网补充，联网结果仅供参考）。
           </div>

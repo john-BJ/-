@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { requireUser } from '../auth'
+import { requireOwner } from '../owner'
 import { repo } from '../store/db'
 import { ERROR_LABELS } from '../types'
 
@@ -47,7 +47,7 @@ export function stateOf(gradeTaskId: string, ownerId: string): { state: LedgerSt
 
 export default async function ledgerRoutes(app: FastifyInstance) {
   app.get('/api/ledger', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const q = (req.query ?? {}) as { labels?: string; state?: string; days?: string; limit?: string; offset?: string }
 
     const labels = String(q.labels ?? '')
@@ -124,7 +124,7 @@ export default async function ledgerRoutes(app: FastifyInstance) {
   })
 
   app.get('/api/ledger/:grade_task_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { grade_task_id } = req.params as { grade_task_id: string }
     const g = repo.getGrading(grade_task_id)
     if (!g || g.owner_id !== user.user_id) {
@@ -150,7 +150,20 @@ export default async function ledgerRoutes(app: FastifyInstance) {
       grading: g.result,
       // 错误步骤标记（AI 步骤 1…N）；旧记录无此字段时返回空数组
       wrong_steps: g.wrong_steps ?? [],
-      locate: loc ? { stem: loc.stem, knowledge_points: loc.knowledge_points, source: loc.source } : null,
+      locate: loc
+        ? {
+            stem: loc.stem,
+            knowledge_points: loc.knowledge_points,
+            source: loc.source,
+            // 双路检索明细（derivation 恒为空数组，不在这里下发推导正文）
+            meta: {
+              matched_by: loc.meta.matched_by,
+              score: loc.meta.score,
+              dual_retrieval: loc.meta.dual_retrieval,
+              derivation: [],
+            },
+          }
+        : null,
       schedule: repo.getSchedule(grade_task_id) ?? null,
       attempts: repo.listAttempts(user.user_id, grade_task_id),
       feynman: sessions,

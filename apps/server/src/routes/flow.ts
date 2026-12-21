@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
-import { requireUser } from '../auth'
+import { requireOwner } from '../owner'
 import { SAMPLES } from '../bank/samples'
 import { PUBLIC_SAMPLE_DIR, UPLOAD_DIR, env } from '../env'
 import sharp from 'sharp'
@@ -39,6 +39,7 @@ import type {
 import { overlapRatio } from '../lib/similarity'
 import { ERROR_LABELS } from '../types'
 import { normalizeStandardSolution } from '../modules/steps/normalize'
+import { notifyUserPoolChanged } from '../locate/dual-index'
 import { normalizeWrongSteps } from '../modules/wrong-steps'
 
 /** 是否允许走「确认 → 逐步批改」：解答题/未知题型，或带手写步骤的选择/填空题 */
@@ -74,7 +75,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   }))
 
   app.post('/api/uploads', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
 
     // 先按 content-length 粗判，避免把超大文件读进内存（BUG-07）
     const declared = Number(req.headers['content-length'] ?? 0)
@@ -199,7 +200,7 @@ export default async function flowRoutes(app: FastifyInstance) {
 
   /** 短时签名地址：<img> 不能带 Authorization，用 5 分钟 HMAC 凭证代替 access token（BUG-09） */
   app.get('/api/images/:image_id/sign', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { image_id } = req.params as { image_id: string }
     const img = repo.getImageOwned(image_id, user.user_id)
     if (!img) throw err.notFound('图片')
@@ -214,7 +215,7 @@ export default async function flowRoutes(app: FastifyInstance) {
       userId = verifyImageSig(image_id, q.sig, q.exp, String(q.u ?? ''))
       if (!userId) throw new ApiError(403, 'SIGNATURE_EXPIRED', '图片链接已过期', '刷新页面重新获取')
     } else {
-      userId = requireUser(req).user_id
+      userId = requireOwner(req).user_id
     }
     const img = repo.getImageOwned(image_id, userId)
     if (!img) throw err.notFound('图片')
@@ -230,8 +231,8 @@ export default async function flowRoutes(app: FastifyInstance) {
   /* ------------------------------- 识别 ------------------------------- */
 
   app.post('/api/recognize', async (req) => {
-    const user = requireUser(req)
-    modelQuota.hit(user.user_id)
+    const user = requireOwner(req)
+    modelQuota.hit(user.account_id)
     const { image_id, is_exam_question } = (req.body ?? {}) as {
       image_id?: string
       is_exam_question?: boolean
@@ -406,7 +407,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   })
 
   app.get('/api/tasks/:task_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const task = repo.getTask(task_id)
     if (!task || task.owner_id !== user.user_id) throw err.notFound('任务')
@@ -419,7 +420,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   })
 
   app.get('/api/recognitions/:task_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const rec = repo.getRecognition(task_id)
     if (!rec || rec.owner_id !== user.user_id) throw err.notFound('识别结果')
@@ -431,7 +432,7 @@ export default async function flowRoutes(app: FastifyInstance) {
 
   /** T1：识别期知识标签状态（后台打标，不阻塞识别返回） */
   app.get('/api/recognitions/:task_id/knowledge-tags', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const rec = repo.getRecognition(task_id)
     if (!rec || rec.owner_id !== user.user_id) throw err.notFound('识别结果')
@@ -449,7 +450,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   })
 
   app.post('/api/solutions/confirm', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const body = (req.body ?? {}) as {
       task_id?: string
       steps?: ConfirmedStep[]
@@ -565,7 +566,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   })
 
   app.get('/api/solutions/:confirm_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { confirm_id } = req.params as { confirm_id: string }
     const sol = repo.getConfirmation(confirm_id)
     if (!sol || sol.confirmed_by !== user.user_id) throw err.notFound('确认结果')
@@ -604,7 +605,7 @@ export default async function flowRoutes(app: FastifyInstance) {
 
   /** 识别期预取状态：官方解答查到没、模型解答好没好，前端据此显示但不阻塞 */
   app.get('/api/answers/:task_id/prefetch', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const task = repo.getTask(task_id)
     if (!task || task.owner_id !== user.user_id) throw err.notFound('任务')
@@ -612,7 +613,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   })
 
   app.post('/api/locate', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { confirm_id } = (req.body ?? {}) as { confirm_id?: string }
     const sol = repo.getConfirmation(String(confirm_id ?? ''))
     if (!sol || sol.confirmed_by !== user.user_id) throw err.notFound('确认结果')
@@ -624,8 +625,8 @@ export default async function flowRoutes(app: FastifyInstance) {
   /* ------------------------------ 首次批改 ------------------------------ */
 
   app.post('/api/grade', async (req) => {
-    const user = requireUser(req)
-    modelQuota.hit(user.user_id)
+    const user = requireOwner(req)
+    modelQuota.hit(user.account_id)
     const { confirm_id } = (req.body ?? {}) as { confirm_id?: string }
     const sol = repo.getConfirmation(String(confirm_id ?? ''))
     if (!sol || sol.confirmed_by !== user.user_id) throw err.confirmRequired()
@@ -725,7 +726,8 @@ export default async function flowRoutes(app: FastifyInstance) {
           if (!repo.findUserQuestionByStemHash(hash)) {
             repo.insertUserQuestion({
               uq_id: newId('uq'),
-              owner_id: user.user_id,
+              // 公共题池全站共享、不按档案隔离：owner_id 记录账号（非档案 owner）
+              owner_id: user.account_id,
               question_id: null,
               stem: stemText,
               stem_plain: stemText.replace(/\$/g, ''),
@@ -745,6 +747,8 @@ export default async function flowRoutes(app: FastifyInstance) {
               hit_count: 0,
               created_at: nowIso(),
             })
+            // 后台补嵌入新题到向量索引（不阻塞批改；失败不影响主流程）
+            notifyUserPoolChanged()
           }
         } catch (e) {
           logger.warn({ err: e, task: ctx.task_id }, '题目写入题库失败，已跳过')
@@ -759,7 +763,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   })
 
   app.get('/api/gradings/:task_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const g = repo.getGrading(task_id)
     if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')
@@ -773,7 +777,7 @@ export default async function flowRoutes(app: FastifyInstance) {
    * 校验 owner 一致、序号 ∈ [1, total_steps]，去重排序后写入 GradingRec.wrong_steps 并落盘。
    */
   app.patch('/api/gradings/:task_id/wrong-steps', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const g = repo.getGrading(task_id)
     if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')
@@ -788,7 +792,7 @@ export default async function flowRoutes(app: FastifyInstance) {
 
   /** 完整推导默认收起：只有显式调用本接口才下发正文 */
   app.get('/api/gradings/:task_id/derivation', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const g = repo.getGrading(task_id)
     if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')
@@ -802,7 +806,7 @@ export default async function flowRoutes(app: FastifyInstance) {
 
   /** 自由补充：仅本人可见、不入统计 */
   app.patch('/api/gradings/:task_id/note', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const g = repo.getGrading(task_id)
     if (!g || g.owner_id !== user.user_id) throw err.notFound('批改结果')
@@ -816,7 +820,7 @@ export default async function flowRoutes(app: FastifyInstance) {
   /* --------------------- 选择题/填空题：直接答案 + 解析 --------------------- */
 
   app.post('/api/direct-answers', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const body = (req.body ?? {}) as { task_id?: string; sub_id?: string; force?: boolean }
     const taskId = String(body.task_id ?? '').trim()
     const subId = String(body.sub_id ?? '').trim()

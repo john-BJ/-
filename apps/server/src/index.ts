@@ -22,6 +22,9 @@ import legalRoutes from './routes/legal'
 import exportRoutes from './routes/export'
 import pdfRoutes from './routes/pdf'
 import similarRoutes from './routes/similar'
+import locateRoutes from './routes/locate'
+import profileRoutes from './routes/profiles'
+import { warmDualIndex } from './locate/dual-index'
 
 ensureDirs()
 repo.seedDemoUser()
@@ -37,7 +40,11 @@ const corsOrigins = String(process.env.CORS_ORIGINS ?? '')
   .split(',')
   .map((v) => v.trim())
   .filter(Boolean)
-await app.register(cors, { origin: corsOrigins.length ? corsOrigins : false, credentials: false })
+await app.register(cors, {
+  origin: corsOrigins.length ? corsOrigins : false,
+  credentials: false,
+  allowedHeaders: ['content-type', 'authorization', 'x-profile-id'],
+})
 
 app.addHook('onSend', async (req, reply, payload) => {
   reply.header('X-Content-Type-Options', 'nosniff')
@@ -147,6 +154,8 @@ await app.register(legalRoutes, { prefix: BP })
 await app.register(exportRoutes, { prefix: BP })
 await app.register(pdfRoutes, { prefix: BP })
 await app.register(similarRoutes, { prefix: BP })
+await app.register(locateRoutes, { prefix: BP })
+await app.register(profileRoutes, { prefix: BP })
 
 app.get(BP + '/api/health', async () => ({
   ok: true,
@@ -155,6 +164,9 @@ app.get(BP + '/api/health', async () => ({
   users: repo.countUsers(),
   time: new Date().toISOString(),
 }))
+
+// 双路检索向量索引：后台预热，不阻塞监听（未配置/演示模式/托管默认关闭时直接 disabled）
+warmDualIndex()
 
 app
   .listen({ port: env.port, host: env.host })

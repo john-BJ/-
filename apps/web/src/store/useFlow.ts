@@ -38,7 +38,7 @@ export interface EditableStep {
   expanded: boolean
 }
 
-export type Phase = 'boot' | 'upload' | 'recognizing' | 'multi' | 'confirming' | 'grading' | 'graded' | 'reviewed'
+export type Phase = 'boot' | 'upload' | 'recognizing' | 'multi' | 'confirming' | 'locating' | 'grading' | 'graded' | 'reviewed'
 
 export interface DirectAnswerEntry {
   loading?: boolean
@@ -159,8 +159,8 @@ const EMPTY: FlowState = {
   activeSubId: null,
   directAnswers: {},
   doneSubIds: [],
-  wrongSteps: [],
-  redoBaseline: null,
+    wrongSteps: [],
+    redoBaseline: null,
   toast: null,
 }
 
@@ -731,9 +731,59 @@ export function useFlow() {
 
   const canConfirm = state.steps.some((s) => s.included) && unresolvedConflicts.length === 0
 
+  /** 确认完成（或人工裁定原题）后统一进入批改；带世代守卫，切档案/重置后旧结果不再写入 state */
+  const finishGrade = useCallback(
+    async (confirm: ConfirmedSolution, seq: number) => {
+      const alive = () => runSeqRef.current === seq
+      patch({ phase: 'grading', stageText: '生成批改报告', error: null })
+      try {
+        const { task_id } = await api.grade(confirm.confirm_id)
+        if (!alive()) return
+        const done = await pollTask(task_id, (t) => {
+          if (alive()) setState((s) => ({ ...s, task: t, stageText: t.stage }))
+        })
+        if (!alive()) return
+        if (done.status === 'failed') {
+          patch({
+            phase: 'confirming',
+            error: {
+              title: '批改失败',
+              detail: done.error?.message ?? '未知错误',
+              hint: done.error?.hint,
+            },
+          })
+          return
+        }
+        const grade = await api.grading(task_id)
+        if (!alive()) return
+        const doneSubIds = state.activeSubId
+          ? Array.from(new Set([...state.doneSubIds, state.activeSubId]))
+          : state.doneSubIds
+        patch({
+          phase: 'graded',
+          grade,
+          task: done,
+          doneSubIds,
+          // 新批改默认无错步标记；若接口带回旧标记则同步（兼容重复进入）
+          wrongSteps: Array.isArray(grade.wrong_steps) ? grade.wrong_steps : [],
+        })
+      } catch (e) {
+        if (!alive()) return
+        const err = e as ApiError
+        patch({
+          phase: 'confirming',
+          error: { title: '批改流程中断', detail: err.message, hint: err.hint },
+        })
+      }
+    },
+    [patch, state.activeSubId, state.doneSubIds],
+  )
+
   const confirmSolution = useCallback(
     async (studentNote: string) => {
       if (!state.recognition) return
+      const seq = runSeqRef.current
+      const alive = () => runSeqRef.current === seq
       const payload = {
         task_id: state.recognition.task_id,
         steps: state.steps.map((s, i) => ({
@@ -759,41 +809,27 @@ export function useFlow() {
       patch({ phase: 'grading', stageText: '正在提交确认结果', error: null, grade: null, locate: null })
       try {
         const confirm = await api.confirm(payload)
+        if (!alive()) return
         if (state.redoOf) {
           patch({ confirm, stageText: '按节点判题' })
           const reviewResult = await api.reviewSubmit(state.redoOf, confirm.confirm_id)
+          if (!alive()) return
           patch({ phase: 'reviewed', reviewResult })
           return
         }
         patch({ confirm, stageText: '题库检索中' })
         const locate = await api.locate(confirm.confirm_id)
-        patch({ locate, stageText: '生成批改报告' })
-        const { task_id } = await api.grade(confirm.confirm_id)
-        const done = await pollTask(task_id, (t) => setState((s) => ({ ...s, task: t, stageText: t.stage })))
-        if (done.status === 'failed') {
-          patch({
-            phase: 'confirming',
-            error: {
-              title: '批改失败',
-              detail: done.error?.message ?? '未知错误',
-              hint: done.error?.hint,
-            },
-          })
+        if (!alive()) return
+        // 双路检索未达成一致：暂停自动批改，进入「定位候选确认」，由学生确认原题或按模型解批改
+        const dual = locate.meta?.dual_retrieval
+        if (dual?.decision === 'needs_review' && (dual.candidates?.length ?? 0) > 0) {
+          patch({ locate, phase: 'locating', stageText: '双路检索未达成一致，请确认原题' })
           return
         }
-        const grade = await api.grading(task_id)
-        const doneSubIds = state.activeSubId
-          ? Array.from(new Set([...state.doneSubIds, state.activeSubId]))
-          : state.doneSubIds
-        patch({
-          phase: 'graded',
-          grade,
-          task: done,
-          doneSubIds,
-          // 新批改默认无错步标记；若接口带回旧标记则同步（兼容重复进入）
-          wrongSteps: Array.isArray(grade.wrong_steps) ? grade.wrong_steps : [],
-        })
+        patch({ locate })
+        await finishGrade(confirm, seq)
       } catch (e) {
+        if (!alive()) return
         const err = e as ApiError
         patch({
           phase: 'confirming',
@@ -801,8 +837,38 @@ export function useFlow() {
         })
       }
     },
-    [patch, state.activeSubId, state.doneSubIds, state.edits, state.knowledgeTags, state.recognition, state.steps, state.stemDraft, state.redoOf],
+    [finishGrade, patch, state.activeSubId, state.edits, state.knowledgeTags, state.recognition, state.redoOf, state.steps, state.stemDraft],
   )
+
+  /** 学生从双路候选中点选「就是这道题」→ 采用题库标准解 → 继续批改 */
+  const chooseLocateCandidate = useCallback(
+    async (source: string, questionId: string) => {
+      const confirm = state.confirm
+      if (!confirm) return
+      const seq = runSeqRef.current
+      const alive = () => runSeqRef.current === seq
+      patch({ error: null, stageText: '正在确认原题' })
+      try {
+        const locate = await api.locateChoice(confirm.confirm_id, source, questionId)
+        if (!alive()) return
+        patch({ locate })
+        await finishGrade(confirm, seq)
+      } catch (e) {
+        if (!alive()) return
+        const err = e as ApiError
+        patch({ error: { title: '确认原题失败', detail: err.message, hint: err.hint } })
+      }
+    },
+    [finishGrade, patch, state.confirm],
+  )
+
+  /** 学生点「都不是，按模型解批改」→ 沿用本次模型解直接进入批改 */
+  const skipLocateChoice = useCallback(async () => {
+    const confirm = state.confirm
+    if (!confirm) return
+    const seq = runSeqRef.current
+    await finishGrade(confirm, seq)
+  }, [finishGrade, state.confirm])
 
   const setStem = useCallback((v: string) => patch({ stemDraft: v }), [patch])
 
@@ -962,7 +1028,7 @@ export function useFlow() {
         grade: rec,
         locate: detail?.locate
           ? ({
-              hit: true,
+              hit: detail.locate.source?.type === 'bank' || detail.locate.source?.type === 'user_upload',
               question_id: rec.provenance?.question_id ?? null,
               stem: detail.locate.stem ?? null,
               knowledge_points: detail.locate.knowledge_points ?? [],
@@ -970,10 +1036,14 @@ export function useFlow() {
               source: detail.locate.source,
               meta: {
                 notice: null,
-                matched_by: 'fingerprint',
-                score: 1,
+                matched_by: detail.locate.meta?.matched_by ?? 'none',
+                score: detail.locate.meta?.score ?? 1,
                 derivation: [],
-                dual_retrieval: { enabled: false, reason: 'saved', candidates: [] },
+                dual_retrieval: detail.locate.meta?.dual_retrieval ?? {
+                  enabled: false,
+                  reason: '历史记录未保存双路明细',
+                  candidates: [],
+                },
               },
             } as unknown as LocateResult)
           : null,
@@ -1058,6 +1128,8 @@ export function useFlow() {
     updateStep,
     toggleWrongStep,
     confirmSolution,
+    chooseLocateCandidate,
+    skipLocateChoice,
     setStem,
     setKnowledgePoints,
     refreshPrefetch,

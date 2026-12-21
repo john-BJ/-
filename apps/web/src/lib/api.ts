@@ -30,6 +30,23 @@ export interface PublicUser {
   display_name: string
 }
 
+export interface Profile {
+  profile_id: string
+  account_id: string
+  owner_id: string
+  name: string
+  is_default: boolean
+  created_at: string
+  updated_at: string
+  archived_at: string | null
+}
+
+export interface ProfilesView {
+  items: Profile[]
+  default_profile_id: string
+  active_limit: number
+}
+
 export interface TermsState {
   version: string
   accepted: boolean
@@ -51,9 +68,26 @@ const apiPath = (p: string) => API_BASE + p
 
 const ACCESS_KEY = 'cuoti.access'
 const REFRESH_KEY = 'cuoti.refresh'
+const PROFILE_KEY = 'cuoti.profile'
 
 let accessToken = localStorage.getItem(ACCESS_KEY) ?? ''
 let refreshToken = localStorage.getItem(REFRESH_KEY) ?? ''
+/** 当前学习档案 id：由 App 在档案列表确定后设置；request / 上传 XHR / PDF 下载统一附带 X-Profile-Id */
+let activeProfileId = localStorage.getItem(PROFILE_KEY) ?? ''
+
+export function getActiveProfileId(): string {
+  return activeProfileId
+}
+
+export function setActiveProfile(id: string | null | undefined): void {
+  activeProfileId = String(id ?? '').trim()
+  if (activeProfileId) localStorage.setItem(PROFILE_KEY, activeProfileId)
+  else localStorage.removeItem(PROFILE_KEY)
+}
+
+function profileHeader(): Record<string, string> {
+  return activeProfileId ? { 'x-profile-id': activeProfileId } : {}
+}
 
 function storeTokens(access: string, refresh?: string) {
   accessToken = access
@@ -70,7 +104,7 @@ export async function logout(): Promise<void> {
     try {
       await fetch(apiPath('/api/auth/logout'), {
         method: 'POST',
-        headers: { authorization: `Bearer ${accessToken}` },
+        headers: { authorization: `Bearer ${accessToken}`, ...profileHeader() },
       })
     } catch {
       /* 离线也允许本地退出 */
@@ -80,6 +114,7 @@ export async function logout(): Promise<void> {
   refreshToken = ''
   localStorage.removeItem(ACCESS_KEY)
   localStorage.removeItem(REFRESH_KEY)
+  setActiveProfile(null)
 }
 
 function authBody(data: { access_token: string; refresh_token: string; user: PublicUser }): PublicUser {
@@ -204,6 +239,7 @@ export async function restoreSession(): Promise<PublicUser | null> {
 export async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const headers = new Headers(init.headers)
   if (accessToken) headers.set('authorization', `Bearer ${accessToken}`)
+  for (const [k, v] of Object.entries(profileHeader())) headers.set(k, v)
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
 
   let res: Response
@@ -251,6 +287,7 @@ export const api = {
         const url = opts.sampleId ? `/api/uploads?sample_id=${encodeURIComponent(opts.sampleId)}` : '/api/uploads'
         xhr.open('POST', apiPath(url))
         if (accessToken) xhr.setRequestHeader('authorization', `Bearer ${accessToken}`)
+        if (activeProfileId) xhr.setRequestHeader('x-profile-id', activeProfileId)
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100))
         }
@@ -338,6 +375,33 @@ export const api = {
 
   locate: (confirm_id: string) =>
     request<LocateResult>('/locate', { method: 'POST', body: JSON.stringify({ confirm_id }) }),
+
+  /** 双路检索未达成一致时，学生从候选中确认原题 */
+  locateChoice: (confirm_id: string, source: string, question_id: string) =>
+    request<LocateResult>('/locate/choice', {
+      method: 'POST',
+      body: JSON.stringify({ confirm_id, source, question_id }),
+    }),
+
+  /** 学习档案 */
+  profilesList: (includeArchived = false) =>
+    request<ProfilesView>(`/profiles${includeArchived ? '?include_archived=1' : ''}`),
+  createProfile: (name: string) =>
+    request<{ profile: Profile }>('/profiles', { method: 'POST', body: JSON.stringify({ name }) }),
+  updateProfile: (profile_id: string, patch: { name?: string; archived?: boolean }) =>
+    request<{ profile: Profile }>(`/profiles/${encodeURIComponent(profile_id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  archiveProfile: (profile_id: string) =>
+    request<{ ok: boolean; profile: Profile }>(`/profiles/${encodeURIComponent(profile_id)}`, {
+      method: 'DELETE',
+    }),
+  restoreProfile: (profile_id: string) =>
+    request<{ profile: Profile }>(`/profiles/${encodeURIComponent(profile_id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ archived: false }),
+    }),
 
   grade: (confirm_id: string) =>
     request<{ task_id: string }>('/grade', { method: 'POST', body: JSON.stringify({ confirm_id }) }),
@@ -445,7 +509,7 @@ export const api = {
   /* ------------------------- 协议 / 复制错题 / 导出 ------------------------- */
 
   terms: () => request<TermsDoc>('/legal/terms'),
-  me: () => request<{ user: PublicUser; terms: TermsState }>('/auth/me'),
+  me: () => request<{ user: PublicUser; terms: TermsState; profiles?: Profile[]; default_profile_id?: string }>('/auth/me'),
   acceptTerms: (terms_version: string, accepted: boolean) =>
     request<{ ok: boolean; terms: TermsState }>('/auth/consent', {
       method: 'POST',
@@ -471,6 +535,7 @@ export const api = {
     ),
 
   exportData: () => request<any>('/export'),
+  exportAll: () => request<any>('/export?all=1'),
 
   /* ------------------------------- PDF 归档 ------------------------------- */
 
@@ -492,7 +557,10 @@ export const api = {
    */
   async pdfDownload(pdfId: string, filename: string): Promise<void> {
     const response = await fetch(apiPath(`/api/pdf/${encodeURIComponent(pdfId)}`), {
-      headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+      headers: {
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+        ...profileHeader(),
+      },
       credentials: 'same-origin',
       cache: 'no-store',
     })

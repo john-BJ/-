@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { requireUser } from '../auth'
+import { requireOwner } from '../owner'
 import { gradeConfirmed } from '../grade/service'
 import { newId, nowIso } from '../lib/util'
 import { repo } from '../store/db'
@@ -9,7 +9,7 @@ import type { ConfirmedSolution, ConfirmedStep } from '../types'
 export default async function recordRoutes(app: FastifyInstance) {
   /** 我的错题：按错因标签/结果筛选（标签来自锁定七类，多选筛选不等于单题多标签） */
   app.get('/api/records', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const q = (req.query ?? {}) as { labels?: string; overall?: string; limit?: string; offset?: string }
 
     const labels = String(q.labels ?? '')
@@ -42,7 +42,7 @@ export default async function recordRoutes(app: FastifyInstance) {
 
   /** 单条记录详情：直接复用批改结果接口，这里只做存在性校验 */
   app.get('/api/records/:task_id', async (req) => {
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const g = repo.getGrading(task_id)
     if (!g || g.owner_id !== user.user_id) {
@@ -69,7 +69,7 @@ export default async function recordRoutes(app: FastifyInstance) {
    */
   app.post('/api/records/:task_id/copy', async (req) => {
     const { err } = await import('../lib/errors')
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { task_id } = req.params as { task_id: string }
     const g = repo.getGrading(task_id)
     if (!g || g.owner_id !== user.user_id) throw err.notFound('错题记录')
@@ -108,7 +108,7 @@ export default async function recordRoutes(app: FastifyInstance) {
   /** 复制题提交新步骤：只收步骤，不需要识别任务 */
   app.post('/api/copies/:copy_id/submit', async (req) => {
     const { err } = await import('../lib/errors')
-    const user = requireUser(req)
+    const user = requireOwner(req)
     const { copy_id } = req.params as { copy_id: string }
     const body = (req.body ?? {}) as { steps?: Partial<ConfirmedStep>[]; student_note?: string }
     const copy = repo.getCopyAttempt(copy_id)

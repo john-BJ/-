@@ -161,6 +161,8 @@ export function register(
   }
 
   const created = repo.createUser({ username: uname, display_name: name, password: pwd })
+  // 新账号首次创建即初始化默认学习档案（profile_id = owner_id = account_id）
+  repo.ensureDefaultProfile(created)
   if (consent?.accepted) repo.setConsent(created.user_id, env.termsVersion)
   return { ok: true, username: created.username, message: '注册成功，请使用该账户名登录' }
 }

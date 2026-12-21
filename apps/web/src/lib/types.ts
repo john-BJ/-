@@ -304,10 +304,36 @@ export interface LocateResult {
   source: { type: 'bank' | 'user_upload' | 'model_solution' | 'web' | 'official_web'; url: string | null; license_note: string }
   meta: {
     notice: string | null
-    matched_by: 'exact' | 'fingerprint' | 'none'
+    matched_by: 'exact' | 'dual' | 'fingerprint' | 'manual' | 'none'
     score: number
     derivation: { text: string; latex: string | null }[]
-    dual_retrieval: { enabled: boolean; reason: string; candidates: { source: string; question_id: string; score: number }[] }
+    dual_retrieval: {
+      enabled: boolean
+      reason: string
+      candidates: {
+        source: string
+        question_id: string
+        score: number
+        fingerprint_score?: number | null
+        vector_score?: number | null
+        agreed?: boolean
+        stem_excerpt?: string
+      }[]
+      decision?: 'exact' | 'dual_confirmed' | 'needs_review' | 'miss' | 'degraded_single' | 'skipped' | 'manual_confirmed'
+      channels?: {
+        fingerprint?: { available: boolean; top1: number | null; top2: number | null; margin: number | null; pass: boolean }
+        vector?: {
+          available: boolean
+          top1: number | null
+          top2: number | null
+          margin: number | null
+          pass: boolean
+          model?: string
+        }
+        agree?: boolean
+      }
+      manual_choice?: { at: string; source: 'self_built_bank' | 'user_pool'; question_id: string }
+    }
     warnings?: string[]
   }
 }
@@ -378,6 +404,14 @@ export interface Meta {
   samples: { sample_id: string; title: string; tag: string; image_url: string; question_id: string | null }[]
   bank: { math_questions: number; physics_questions?: number; exponential: number; logarithm: number }
   features: Record<string, boolean>
+  dual_status?: {
+    enabled: boolean
+    vector_state: 'disabled' | 'configured' | 'building' | 'ready' | 'error'
+    model: string
+    index_count: number
+    index_ready: boolean
+    last_error: string | null
+  }
 }
 
 export interface Question {

@@ -7,6 +7,7 @@ import { GRAPHS } from '../bank/graph'
 import { gatewayMode } from '../gateway'
 import { ERROR_LABELS } from '../types'
 import { effectiveMode } from '../env'
+import { getDualStatus } from '../locate/dual-index'
 
 export default async function metaRoutes(app: FastifyInstance) {
   app.get('/api/meta', async () => {
@@ -39,13 +40,16 @@ export default async function metaRoutes(app: FastifyInstance) {
           loaded_at: bankInfo().loaded_at,
         },
       },
-      /** 范围外功能显式声明关闭，前端据此置灰入口 */
+      /** 范围外功能显式声明关闭，前端据此置灰入口；双路检索互校已开放 */
       features: {
         review_scheduling: true,
         feynman_followup: true,
         pdf_archive: true,
         similar_questions: true,
+        dual_retrieval: true,
       },
+      /** 双路检索状态（非敏感：不含题干/密钥/向量） */
+      dual_status: getDualStatus(),
     }
   })
 

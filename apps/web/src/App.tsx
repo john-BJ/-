@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, logout, restoreSession, type PublicUser } from './lib/api'
+import { api, getActiveProfileId, logout, restoreSession, setActiveProfile, type Profile, type PublicUser } from './lib/api'
 import { navigate, useRoute } from './lib/router'
 import { useFlow } from './store/useFlow'
 import { LoginView } from './pages/LoginView'
@@ -17,6 +17,9 @@ import { CopyView } from './pages/CopyView'
 import { MultiResultView } from './pages/MultiResultView'
 import { SettingsPanel } from './components/SettingsPanel'
 import { TermsGate } from './components/TermsGate'
+import { LocateChoiceCard } from './components/LocateChoiceCard'
+import { ProfileSwitcher } from './components/ProfileSwitcher'
+import { ProfileManager } from './components/ProfileManager'
 import { useLayoutTier } from './features/responsive/useLayoutTier'
 import { Badge, Banner, Spinner, Stepper } from './components/ui'
 import { CalendarIcon, CameraIcon, CompassIcon, ListIcon } from './components/Icons'
@@ -31,9 +34,38 @@ export default function App() {
   const [user, setUser] = useState<PublicUser | null>(null)
   const [ready, setReady] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [activeProfileId, setActiveProfileIdState] = useState('')
+  const [defaultProfileId, setDefaultProfileId] = useState('')
+  const [profilesReady, setProfilesReady] = useState(false)
+  const [profileManagerOpen, setProfileManagerOpen] = useState(false)
+  const [profileNotice, setProfileNotice] = useState<string | null>(null)
   /** null=未知/无需门槛；false=协议版本落后，需重新勾选 */
   const [termsOk, setTermsOk] = useState<boolean | null>(null)
   const booted = useRef(false)
+
+  /** 拉取未归档档案并按「本地记住的 id → 默认档案」确定 activeProfileId（设置到 api 层后才渲染业务页） */
+  async function loadProfiles(showNotice = false) {
+    const res = await api.profilesList(false)
+    const list = res.items ?? []
+    const remembered = getActiveProfileId()
+    const hitRemembered = remembered ? list.find((p) => p.profile_id === remembered) : undefined
+    const chosen = hitRemembered ?? list.find((p) => p.profile_id === res.default_profile_id) ?? list[0]
+    if (showNotice && remembered && !hitRemembered) {
+      setProfileNotice('上次使用的学习档案已不可用，已切换到默认档案。')
+    }
+    setProfiles(list)
+    setDefaultProfileId(res.default_profile_id ?? '')
+    if (chosen) {
+      setActiveProfile(chosen.profile_id)
+      setActiveProfileIdState(chosen.profile_id)
+    } else {
+      setActiveProfile(null)
+      setActiveProfileIdState('')
+    }
+    setProfilesReady(true)
+    return chosen
+  }
 
   useEffect(() => {
     if (booted.current) return
@@ -41,7 +73,15 @@ export default function App() {
     restoreSession()
       .then(async (u) => {
         setUser(u)
-        if (!u) return
+        if (!u) {
+          setProfilesReady(true)
+          return
+        }
+        try {
+          await loadProfiles(true)
+        } catch {
+          setProfilesReady(true)
+        }
         try {
           const me = await api.me()
           setTermsOk(me.terms.accepted)
@@ -53,6 +93,22 @@ export default function App() {
     void flow.bootstrap()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /** 登录成功后：先取档案确定 activeProfileId，再由主界面按 key 挂载业务页（避免旧档案请求串写） */
+  async function handleAuthed(u: PublicUser) {
+    setUser(u)
+    setProfilesReady(false)
+    setProfileNotice(null)
+    setTermsOk(null)
+    try {
+      await loadProfiles(true)
+      const me = await api.me()
+      setTermsOk(me.terms.accepted)
+    } catch {
+      setTermsOk(true)
+      setProfilesReady(true)
+    }
+  }
 
   // 批改完成后把 task_id 写进 URL：刷新/分享都能回到这道题（BUG-17）
   useEffect(() => {
@@ -85,6 +141,44 @@ export default function App() {
     setUser(null)
     setTermsOk(null)
     setSettingsOpen(false)
+    setProfileManagerOpen(false)
+    setProfiles([])
+    setActiveProfileIdState('')
+    setDefaultProfileId('')
+    setActiveProfile(null)
+    setProfileNotice(null)
+    navigate('/flow', { replace: true })
+  }
+
+  /** 上传/识别/确认/定位候选确认/批改期间禁止切换档案（含未提交编辑），并提示用户 */
+  const flowBusy =
+    Boolean(state.uploading) ||
+    state.phase === 'recognizing' ||
+    state.phase === 'confirming' ||
+    state.phase === 'locating' ||
+    state.phase === 'grading'
+
+  function handleSwitchProfile(id: string) {
+    if (!id || id === activeProfileId) return
+    if (flowBusy) {
+      setProfileNotice('当前有正在上传、识别、确认或批改中的题目，请完成或退出后再切换学习档案。')
+      return
+    }
+    setActiveProfile(id)
+    setActiveProfileIdState(id)
+    setProfileManagerOpen(false)
+    setProfileNotice(null)
+    flow.reset()
+    navigate('/flow', { replace: true })
+  }
+
+  function switchToDefaultProfile() {
+    const def = profiles.find((p) => p.profile_id === defaultProfileId) ?? profiles.find((p) => p.is_default) ?? profiles[0]
+    if (!def) return
+    setActiveProfile(def.profile_id)
+    setActiveProfileIdState(def.profile_id)
+    setProfileManagerOpen(false)
+    flow.reset()
     navigate('/flow', { replace: true })
   }
 
@@ -95,7 +189,7 @@ export default function App() {
       ? 0
       : state.phase === 'recognizing'
         ? 1
-        : state.phase === 'multi' || state.phase === 'confirming'
+        : state.phase === 'multi' || state.phase === 'confirming' || state.phase === 'locating'
           ? 2
           : state.phase === 'grading' || state.phase === 'graded' || state.phase === 'reviewed'
             ? 3
@@ -128,7 +222,7 @@ export default function App() {
           )}
         </header>
         <main className="shell">
-          <LoginView onAuthed={setUser} />
+          <LoginView onAuthed={(u) => void handleAuthed(u)} />
         </main>
         <footer className="footnote">
           拍照 → 识别 → 确认 → 定位批改 → 艾宾浩斯复习 → 费曼两轮 → PDF 归档
@@ -143,6 +237,15 @@ export default function App() {
         onAccepted={() => setTermsOk(true)}
         onLogout={handleLogout}
       />
+    )
+  }
+
+  // 档案未确定前不渲染业务页：避免首屏请求带错/漏 X-Profile-Id
+  if (user && !profilesReady) {
+    return (
+      <div className="boot-screen">
+        <Spinner /> <span className="hint">正在加载学习档案…</span>
+      </div>
     )
   }
 
@@ -179,13 +282,29 @@ export default function App() {
           </span>
         )}
 
+        <ProfileSwitcher
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          busy={flowBusy}
+          onSwitch={handleSwitchProfile}
+          onManage={() => setProfileManagerOpen(true)}
+        />
+
         <button className="user-chip" onClick={() => setSettingsOpen(true)} title="账号与设置">
           <span className="avatar-sm">{user.display_name.slice(0, 1)}</span>
           <span className="user-name">{user.display_name}</span>
         </button>
       </header>
 
-      <main className="shell">
+      <main className="shell" key={activeProfileId}>
+        {profileNotice && (
+          <Banner tone="warn">
+            {profileNotice}
+            <button className="btn btn-sm" style={{ marginLeft: 10 }} onClick={() => setProfileNotice(null)}>
+              知道了
+            </button>
+          </Banner>
+        )}
         {state.sessionError && <Banner tone="err">服务端连接失败：{state.sessionError}</Banner>}
 
         {route.name === 'bank' && <BankView />}
@@ -291,6 +410,7 @@ export default function App() {
 
             {state.phase === 'multi' && <MultiResultView flow={flow} />}
             {state.phase === 'confirming' && <ConfirmView flow={flow} />}
+            {state.phase === 'locating' && state.locate && <LocateChoiceCard flow={flow} />}
             {state.phase === 'graded' && state.grade && (
               <GradeView
                 flow={flow}
@@ -356,7 +476,18 @@ export default function App() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         user={user}
+        activeProfile={profiles.find((p) => p.profile_id === activeProfileId) ?? null}
         onLogout={handleLogout}
+      />
+      <ProfileManager
+        open={profileManagerOpen}
+        onClose={() => setProfileManagerOpen(false)}
+        activeProfileId={activeProfileId}
+        defaultProfileId={defaultProfileId}
+        onChanged={async () => {
+          await loadProfiles(false)
+        }}
+        onSwitchToDefault={switchToDefaultProfile}
       />
     </div>
   )

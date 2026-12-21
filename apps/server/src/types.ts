@@ -414,15 +414,38 @@ export interface LocateResult {
   /** 追加字段 */
   meta: {
     notice: string | null
-    /** exact=题干指纹完全相同；fingerprint=相似度召回；none=未命中 */
-    matched_by: 'exact' | 'fingerprint' | 'none'
+    /** exact=题干指纹完全相同；dual=双路一致命中；fingerprint=文本相似兜底；manual=学生从候选确认；none=未命中 */
+    matched_by: 'exact' | 'dual' | 'fingerprint' | 'manual' | 'none'
     score: number
     /** 完整推导正文：批改页「解锁」后才由独立接口返回给前端 */
     derivation: { text: string; latex: string | null }[]
     dual_retrieval: {
       enabled: boolean
       reason: string
-      candidates: { source: string; question_id: string; score: number }[]
+      candidates: {
+        source: string
+        question_id: string
+        score: number
+        fingerprint_score?: number | null
+        vector_score?: number | null
+        agreed?: boolean
+        stem_excerpt?: string
+      }[]
+      /** 双路判定结果（旧数据缺省时由前端回退旧 reason） */
+      decision?: 'exact' | 'dual_confirmed' | 'needs_review' | 'miss' | 'degraded_single' | 'skipped' | 'manual_confirmed'
+      channels?: {
+        fingerprint?: { available: boolean; top1: number | null; top2: number | null; margin: number | null; pass: boolean }
+        vector?: {
+          available: boolean
+          top1: number | null
+          top2: number | null
+          margin: number | null
+          pass: boolean
+          model?: string
+        }
+        agree?: boolean
+      }
+      manual_choice?: { at: string; source: 'self_built_bank' | 'user_pool'; question_id: string }
     }
     /** normalizeNodes 适配器记录的修正告警（字段缺失/断链等） */
     warnings?: string[]

@@ -2,6 +2,40 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.5] - 2026-12-21
+
+基线 `0.9.4`（`83107fc`）。新增《「双路检索互校」与「家长/学生多档案」实施说明书》两项能力（双路检索互校 + 多学习档案），不改判题主逻辑/七类错因/强制确认/艾宾浩斯/题库只读/公共题池去标识化共享等红线行为；旧 `db.json` 与旧定位快照零迁移。
+
+### 新增：双路检索互校（题库指纹 + 向量召回）
+
+- **配置与嵌入**：`env.ts` 与 `.env.example` 新增 `DUAL_RETRIEVAL / EMBEDDING_PROVIDER / EMBEDDING_BASE_URL / EMBEDDING_KEY / MODEL_EMBEDDING / EMBEDDING_TIMEOUT_SEC / EMBEDDING_BATCH_SIZE / VECTOR_TOP_K / VECTOR_HIT_THRESHOLD / VECTOR_MARGIN / DUAL_INDEX_FILE`（全部有默认值）；新增 `gateway/embed.ts`（OpenAI 兼容 `/embeddings`，批 ≤64、超时、指数退避重试 ≤2，日志只记模型/条数/耗时）；**不加入 `Role/ALL_ROLES`，不参与 `healthCheck()` 的 `live_ready`**。
+- **纯函数与索引**：新增 `locate/dual.ts`（候选合并稳定排序、`F_PASS/V_PASS/agree`、判定矩阵、展示 Top3）；新增 `locate/dual-index.ts`（`DATA_DIR/index/dual-retrieval.json`、性能元数据 `version/model/dim/source_digest/user_digest/built_at`、Float32 base64 条目、摘要变化自动重建、公共题池异步补嵌入、单飞锁 + 30s 冷却、写盘失败只置 `error` 降级不崩溃、启动后台预热）。
+- **定位服务**：`locate/service.ts` 替换占位 `dual`：精确命中不调用嵌入（`decision:'exact'` / `enabled:false`）；非精确走 F 路（题库+公共题池文本相似度，TopK≥5）与 V 路（题干向量余弦）；两路一致且过阈值 → `dual_confirmed`（复用题库解、写两路分数/边际/模型名、不调 reason）；不一致/仅单路过阈值 → `needs_review`（候选 Top3 进 `dual_retrieval.candidates`，走官方/模型解，notice 写「双路检索未达成一致，未自动复用题库原解」）；两路均不过阈值 → `miss`；向量不可用 → `degraded_single`（保持 F 路原阈值、`vector_score` 全 `null`、reason 写明原因）。
+- **人工裁定接口**：新增 `POST /api/locate/choice`（`routes/locate.ts`）：校验 owner/定位缓存/`needs_review`/候选集合/未批改；选定后覆盖定位缓存为 `hit:true, matched_by:'manual', decision:'manual_confirmed'` 并保留 `manual_choice`；错误码 404 `NOT_FOUND`、400 `CANDIDATE_NOT_FOUND`、409 `ALREADY_GRADED`、400 `MISSING_FIELDS`；返回脱敏（`derivation: []`）。
+- **接口与前端**：`/api/meta` 增加 `features.dual_retrieval` 与 `dual_status`（非敏感）；`/api/ledger/:grade_task_id` 的 `locate` 追加 `meta`；`types.ts` / `web/lib/types.ts` 的 `matched_by` 扩为 `exact|dual|fingerprint|manual|none`，`dual_retrieval` 增加可选 `decision/channels/manual_choice` 与候选分数；新增 `components/LocateChoiceCard.tsx`；`useFlow` 增加 `locating` 阶段（`needs_review` 暂停自动批改，选候选→`locateChoice`→批改；「都不是」直接按模型解批改）、`hydrateFromTask` 使用真实 `locate.meta`；`GradeView` 显示定位方式/双路徽标/原因/两路分数/决策标签与 `degraded_single` 可见降级说明。
+
+### 新增：家长/学生多学习档案
+
+- **存储**：`store/db.ts` 新增 `LearnerProfileRec` 与 `profiles` 表（`empty()` 添加），`UserRec.default_profile_id?`；新增 `ensureDefaultProfile / findDefaultProfile / listProfiles / countActiveProfiles / insertProfile / updateProfile / setDefaultProfileId / getProfile`；既有按 `owner_id` 的查询签名不变。
+- **业务与鉴权**：新增 `profiles.ts`（默认档案 `owner_id = profile_id = account_id` 零迁移；新建 `profile_id = owner_id = newId('pf')`；名称 1–20 字、同账号未归档不重名、未归档上限 5、归档软删可恢复、默认不可归档、跨账号 404）；新增 `owner.ts`（`OwnerPrincipal`、`requireAccount`、`requireOwner`：读 `X-Profile-Id`，无 header → 默认档案并惰性补建；有 header → 必须归属当前账号且未归档，否则统一 404 `PROFILE_NOT_FOUND`，不回退默认档案继续写）；`auth.ts` 的 `requireUser` 保持账号级兼容；新账号注册即创建默认档案。
+- **路由与配额**：新增 `routes/profiles.ts`（GET/POST/PATCH/DELETE，写后 `settle()`）；`flow/pdf/records/feynman/review/ledger/similar/asr` 迁移 `requireOwner`；`/api/auth/login`、`/api/auth/me` 追加 `profiles / default_profile_id`；模型配额与 PDF 配额改用 `account_id`；公共题池 `user_questions.owner_id` 写账号 id 且不按档案过滤；`/api/export` 默认当前档案并带 `profile`，`?all=1` 返回 `{ exported_at, version, user, profiles: [{ profile, data }] }`（含已归档）；PDF 封面/内容指纹使用档案名。
+- **前端**：`api.ts` 注入 `X-Profile-Id`（含上传 XHR / PDF 下载）、新增 `profiles*/locateChoice/exportAll`；`App.tsx` 登录/恢复后先取档案确定 `activeProfileId` 再渲染业务页（`key={activeProfileId}` 重挂载；进行中流程禁切并提示；切换重置流程并跳安全页；失效记住档案回退默认并提示）；新增 `ProfileSwitcher`、`ProfileManager`；`SettingsPanel` 区分账号/当前学习档案并支持导出当前档案或全部档案；`CORS` 预检允许 `X-Profile-Id`；`useFlow` 轮询/确认流程带世代守卫、重置释放对象 URL。
+
+### 测试与文档
+
+- 新增 `tests/unit/dual-retrieval.test.ts`（12 例）、`scripts/qa-dual-retrieval.ts`（`pnpm run test:dual`，35 项）、`scripts/qa-profiles.ts`（`pnpm run test:profiles`，56 项）；`scripts/fake-upstream.ts` 增加 `/v1/embeddings`（16 维确定性向量）、`/_stats`、`/_reset`、`/_embed_plan` 与 `REASON_JSON.total_steps`。
+- 新增 `docs/dual-retrieval.md`（判定矩阵、配置表、索引与对账、阈值校准记录）；`docs/identity-provider.md` 增加「账号层与档案层」；README 删除「双路检索互校 / 家长·学生多档案未实现 / 单档案」表述并更新版本。
+
+### 验证
+
+- `pnpm run test:unit`：133/133；`pnpm run test:dual`：35/35；`pnpm run test:profiles`：56/56；server typecheck、web `tsc --noEmit`、`pnpm run build`、`check:secrets` 全部通过。
+- 既有回归：`test:fixes` 42/42、`test:full` 8/8、`test:multi` 21/21、`test:pdf` 20/20、`test:errors` 4/4、`test:locate/review/templates/symbols(8/8)/similar/similar-online/wrong-steps(32/32)/v094(26/26)/e2e` 通过；`test:ui` 桌面 + 手机通过；`test:identity`（独立 DATA_DIR）通过。
+
+### 兼容性
+
+- 旧 `db.json` 无需迁移：首次访问自动生成唯一默认档案（`owner_id === account_id`）；旧客户端/旧脚本不带 `X-Profile-Id` 行为不变。
+- 向量通道未配置/演示模式/关闭/上游失败时自动降级为文本相似度单路（`degraded_single`），不伪造向量分；rdfz 托管环境默认关闭向量路（`vector_state='disabled'`）。
+
 ## [0.9.4] - 2026-12-21
 
 基线 `0.9.3`（`e47650b`）。按《公开站点走查报告与修复任务清单-20261221》修复 coze 站与 rdfz 课件暴露的判定、公式、分流、文案与导出问题；不改接口字段与数据结构，旧记录兼容。

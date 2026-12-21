@@ -14,6 +14,24 @@ const AUDIT_MODE_LABEL: Record<string, string> = {
   compare: '对照标准解',
 }
 
+const DUAL_DECISION_LABEL: Record<string, string> = {
+  exact: '精确命中（未走双路）',
+  dual_confirmed: '双路一致命中',
+  needs_review: '双路未一致 · 待确认',
+  miss: '双路均未命中',
+  degraded_single: '单路降级',
+  skipped: '未走双路（跳过）',
+  manual_confirmed: '已由你确认原题',
+}
+
+const MATCHED_BY_LABEL: Record<string, string> = {
+  exact: '题干指纹精确命中',
+  dual: '双路一致命中',
+  fingerprint: '文本相似度命中',
+  manual: '学生确认原题',
+  none: '未命中题库',
+}
+
 export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynman?: (id: string) => void; onRedo?: (id: string) => void }) {
   const { state } = flow
   const grade = state.grade as GradeResult
@@ -80,6 +98,31 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
   const el = grade.error_localization
   const isCorrect = grade.overall === 'correct'
   const lowConf = grade.meta.low_confidence
+  // 双路检索互校展示（旧记录缺 decision/channels 时回退旧 reason / 「历史记录未保存双路明细」）
+  const dual = locate?.meta.dual_retrieval
+  const dualDecision = dual?.decision
+  const dualReason = dual?.reason || (dualDecision ? '' : '历史记录未保存双路明细')
+  const dualMatched = locate?.meta.matched_by
+  const dualStatusLabel =
+    dualMatched === 'manual'
+      ? '已由你确认原题'
+      : dualMatched === 'dual'
+        ? '双路一致命中'
+        : dualDecision
+          ? DUAL_DECISION_LABEL[dualDecision] ?? dualDecision
+          : '历史记录'
+  const dualTone: 'ok' | 'warn' | 'info' | 'neutral' =
+    dualDecision === 'dual_confirmed' || dualDecision === 'manual_confirmed' || dualMatched === 'dual' || dualMatched === 'manual'
+      ? 'ok'
+      : dualDecision === 'needs_review' || dualDecision === 'degraded_single'
+        ? 'warn'
+        : dualDecision === 'miss'
+          ? 'info'
+          : 'neutral'
+  const dualFingerprintTop = dual?.channels?.fingerprint?.top1 ?? dual?.candidates?.[0]?.fingerprint_score ?? null
+  const dualVectorTop = dual?.channels?.vector?.top1 ?? dual?.candidates?.[0]?.vector_score ?? null
+  const dualVectorModel = dual?.channels?.vector?.model ?? null
+  const dualScoresPresent = dualFingerprintTop != null || dualVectorTop != null
   // 错误步骤标记（AI 步骤 1…N，node_id 数字号）：state.wrongSteps 始终与接口同步（取消到空数组也要生效）
   const wrongSteps = Array.isArray(state.wrongSteps) ? state.wrongSteps : grade.wrong_steps ?? []
   // 对照核对左侧：确认后的学生步骤（新批改记录带 orig_steps；旧记录/刷新兜底用当前确认步骤）
@@ -126,7 +169,9 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
         </span>
         <Badge tone={locate?.hit ? 'info' : grade.provenance.source_type === 'official_web' ? 'ok' : 'warn'}>
           {locate?.hit
-            ? `题库命中 · ${locate.question_id}`
+            ? locate.meta.matched_by === 'manual'
+              ? `已由你确认原题 · ${locate.question_id}`
+              : `题库命中 · ${locate.question_id}`
             : grade.provenance.source_type === 'official_web'
               ? `权威题源官方解答${locate?.source.url ? ` · ${new URL(locate.source.url).hostname}` : ''}`
               : '题库未命中 · 模型独立解答'}
@@ -144,6 +189,12 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
         </button>
       </div>
       {pdfNotice && <Banner tone="info">{pdfNotice}</Banner>}
+
+      {dual?.decision === 'degraded_single' && (
+        <Banner tone="warn">
+          双路检索暂不可用：本次仅按文本相似度单路定位（{dual.reason}）
+        </Banner>
+      )}
 
       {!locate?.hit && grade.provenance.source_type !== 'official_web' && (
         <Banner tone="warn">
@@ -246,12 +297,29 @@ export function GradeView({ flow, onFeynman, onRedo }: { flow: FlowApi; onFeynma
                   <dd>{locate.hit ? `自建题库 · ${locate.question_id}` : '模型独立解答（未与原题互校）'}</dd>
                   <dt>检索得分</dt>
                   <dd className="mono">{locate.meta.score.toFixed(3)}</dd>
-                  {locate.meta.dual_retrieval.enabled && (
-                    <>
-                      <dt>双路互校</dt>
-                      <dd className="hint">{locate.meta.dual_retrieval.reason}</dd>
-                    </>
-                  )}
+                  <dt>定位方式</dt>
+                  <dd className="hint">{MATCHED_BY_LABEL[dualMatched ?? 'none'] ?? dualMatched ?? '未命中题库'}</dd>
+                  <dt>双路互校</dt>
+                  <dd>
+                    <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Badge tone={dualTone}>{dualStatusLabel}</Badge>
+                      {dualDecision && <span className="hint">决策：{DUAL_DECISION_LABEL[dualDecision] ?? dualDecision}</span>}
+                    </div>
+                    {(dualReason || dual?.reason) && (
+                      <div className="hint" style={{ marginTop: 4 }}>
+                        {dualReason || dual?.reason}
+                      </div>
+                    )}
+                    {dualScoresPresent && (
+                      <div className="hint" style={{ marginTop: 4 }}>
+                        {dualFingerprintTop != null && `文本相似度 Top1 ${Number(dualFingerprintTop).toFixed(3)}`}
+                        {dualFingerprintTop != null && dualVectorTop != null && ' · '}
+                        {dualVectorTop != null && `向量 Top1 ${Number(dualVectorTop).toFixed(3)}`}
+                        {dualVectorModel ? `（${dualVectorModel}）` : ''}
+                      </div>
+                    )}
+                    {!dualDecision && !dual && <div className="hint" style={{ marginTop: 4 }}>历史记录未保存双路明细</div>}
+                  </dd>
                   {locate.source.license_note && (
                     <>
                       <dt>题源说明</dt>

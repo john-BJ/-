@@ -28,11 +28,23 @@ function resolveHost(): string {
   return (bindable ? hn : '') || str(process.env.HOST, '127.0.0.1')
 }
 
+function boundedNumber(v: string | undefined, fallback: number, min: number, max: number, integer = false): number {
+  const n = Number(str(v, String(fallback)))
+  const safe = Number.isFinite(n) ? (integer ? Math.trunc(n) : n) : fallback
+  return Math.min(max, Math.max(min, safe))
+}
+
+const resolvedDataDir = path.resolve(APP_ROOT, str(process.env.DATA_DIR, 'data'))
+const rawDualIndexFile = str(process.env.DUAL_INDEX_FILE)
+const resolvedDualIndexFile = rawDualIndexFile
+  ? path.resolve(APP_ROOT, rawDualIndexFile)
+  : path.join(resolvedDataDir, 'index', 'dual-retrieval.json')
+
 export const env = {
   port: Number(str(process.env.PORT, '8790')) || 8790,
   host: resolveHost(),
   basePath: normalizeBase(str(process.env.BASE_PATH, '/')),
-  dataDir: path.resolve(APP_ROOT, str(process.env.DATA_DIR, 'data')),
+  dataDir: resolvedDataDir,
   jwtSecret: str(process.env.JWT_SECRET) || 'dev-only-insecure-secret-please-change',
   providerMode: (str(process.env.PROVIDER_MODE, 'auto') || 'auto') as 'auto' | 'mock' | 'live',
   llmTimeoutSec: Number(str(process.env.LLM_TIMEOUT_SEC, '120')) || 120,
@@ -93,6 +105,32 @@ export const env = {
   locateMargin: Number(str(process.env.LOCATE_MARGIN, '0.08')) || 0.08,
   /** 高于该相似度视为强命中（同模板换数字的误命中主要出现在中段区间） */
   locateHighScore: Number(str(process.env.LOCATE_HIGH_SCORE, '0.85')) || 0.85,
+
+  /* ---------------- 双路检索互校（题库指纹 + 向量召回） ---------------- */
+  dual: {
+    /** auto=按可用条件启用；off=强制旧单路、不调用嵌入 */
+    mode: (str(process.env.DUAL_RETRIEVAL, 'auto') || 'auto') as 'auto' | 'off',
+    /** 宿主托管环境强制关闭向量路（rdfz 适配层会置 true；独立站/扣子站为 false） */
+    hostedDisabled: false,
+    embedding: {
+      provider: (str(process.env.EMBEDDING_PROVIDER, 'siliconflow') || 'siliconflow') as 'siliconflow' | 'none',
+      /** 为空继承 SILICONFLOW_BASE_URL；只允许服务端读取 */
+      baseUrl: str(process.env.EMBEDDING_BASE_URL) || str(process.env.SILICONFLOW_BASE_URL, 'https://api.siliconflow.cn/v1'),
+      /** 为空回退 SILICONFLOW_KEY_DEEPSEEK（只在服务端） */
+      key: str(process.env.EMBEDDING_KEY) || str(process.env.SILICONFLOW_KEY_DEEPSEEK),
+      model: str(process.env.MODEL_EMBEDDING, 'BAAI/bge-m3') || 'BAAI/bge-m3',
+      timeoutSec: boundedNumber(process.env.EMBEDDING_TIMEOUT_SEC, 15, 1, 120),
+      /** 批大小上限 64 */
+      batchSize: boundedNumber(process.env.EMBEDDING_BATCH_SIZE, 32, 1, 64, true),
+      /** 每路内部候选数，至少 3；展示固定前 3 */
+      vectorTopK: boundedNumber(process.env.VECTOR_TOP_K, 5, 3, 20, true),
+      /** 向量 Top1 命中阈值（线上校准记录见 docs/dual-retrieval.md） */
+      hitThreshold: boundedNumber(process.env.VECTOR_HIT_THRESHOLD, 0.8, 0, 1),
+      /** Top1 与 Top2 最小差 */
+      margin: boundedNumber(process.env.VECTOR_MARGIN, 0.03, 0, 1),
+      indexFile: resolvedDualIndexFile,
+    },
+  },
 
   /* ---------------- 联网检索（未配置时显式降级，不伪造来源） ---------------- */
   search: {

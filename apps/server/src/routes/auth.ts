@@ -13,6 +13,7 @@ import {
 } from '../auth'
 import { err } from '../lib/errors'
 import { loginBurst, loginHourly, loginIpLimiter, registerLimiter } from '../lib/rate-limit'
+import { profileExtras } from '../profiles'
 
 type Body = {
   /** 账户名（登录/注册唯一标识；不再使用邮箱） */
@@ -60,7 +61,7 @@ export default async function authRoutes(app: FastifyInstance) {
     try {
       const out = login(String(username), String(password), c)
       loginHourly.reset(key)
-      return out
+      return { ...out, ...profileExtras(out.user) }
     } catch (e) {
       loginBurst.fail(key)
       loginHourly.fail(key)
@@ -89,6 +90,6 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.get('/api/auth/me', async (req) => {
     const user = requireUser(req)
-    return { user, terms: termsState(user.user_id) }
+    return { user, terms: termsState(user.user_id), ...profileExtras(user) }
   })
 }
